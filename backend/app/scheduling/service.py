@@ -1,8 +1,3 @@
-"""Scheduling engine (SCH-01..05).
-
-`confirm_booking` is the ONLY function that creates reservation rows for a booking (new, reschedule, reassign,
-promotion). The database exclusion constraint is the referee; this module just proposes plans and retries.
-"""
 import json
 import math
 import uuid
@@ -14,6 +9,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import Range
 from sqlalchemy.exc import DBAPIError
 
+from app.audit.models import AuditEvent
 from app.audit.service import emit
 from app.auth.models import StaffUser
 from app.config import service as cfg
@@ -31,14 +27,13 @@ from app.intake.models import Request
 from app.jobs.models import Job
 from app.notify.service import queue_message
 from app.notify.templates import SERVICE_HI, inr
-from app.scheduling.models import Booking, QueueOverride, Reservation, Service, Tariff, WeatherHold
+from app.scheduling.models import Booking, Reservation, Service, Tariff, WeatherHold
 
-CONFLICT_STATES = {"23P01", "40P01"}  # exclusion_violation, deadlock_detected
+CONFLICT_STATES = {"23P01", "40P01"}
 MAX_ATTEMPTS = 30
 MACHINE_KINDS = {ResourceKind.tractor, ResourceKind.combine, ResourceKind.tool}
 
 
-# ---------------------------------------------------------------- geometry & durations
 def haversine_km(a: tuple[float, float], b: tuple[float, float]) -> float:
     lat1, lng1, lat2, lng2 = map(math.radians, (*a, *b))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
@@ -50,7 +45,7 @@ def travel_minutes(km: float, conf: dict) -> int:
 
 
 def duration_minutes(service: Service, acres: Decimal | None, conf: dict) -> int:
-    if service.work_rate_acres_per_hour is None:  # tools: whole working day
+    if service.work_rate_acres_per_hour is None:
         s, e = (int(x[:2]) * 60 + int(x[3:]) for x in (conf["working_hours_start"], conf["working_hours_end"]))
         return e - s
     work = math.ceil(float(acres or 1) / float(service.work_rate_acres_per_hour) * 60)
@@ -62,7 +57,6 @@ def _ceil_step(dt: datetime, step: int) -> datetime:
     return datetime.fromtimestamp(math.ceil(epoch / (step * 60)) * step * 60, tz=dt.tzinfo)
 
 
-# ---------------------------------------------------------------- context
 @dataclass
 class Block:
     start: datetime
@@ -101,7 +95,7 @@ class Ctx:
     compat: set[tuple[uuid.UUID, uuid.UUID]]
     auth: dict[uuid.UUID, set[str]]
     busy: dict[uuid.UUID, list[Block]] = field(default_factory=dict)
-    overdue: dict[uuid.UUID, str] = field(default_factory=dict)  # machines past their service interval (MNT-01)
+    overdue: dict[uuid.UUID, str] = field(default_factory=dict)
 
     def warnings(self, pl: "Plan") -> list[str]:
         return [f"service_overdue:{self.overdue[r.id]}" for r in pl.resources if r.id in self.overdue]
@@ -117,7 +111,6 @@ class Ctx:
         return True
 
     def origin(self, rid, s: datetime) -> tuple[float, float]:
-        """Previous job's site on the same IST day, else the depot."""
         best = None
         for blk in self.busy.get(rid, ()):
             if blk.kind == RK.job and blk.end <= s and ist_date(blk.end) == ist_date(s) and blk.site:
@@ -181,7 +174,6 @@ class Ctx:
         return Plan(s, s + timedelta(minutes=dur), tb, ta, round(km, 1), resources)
 
     def suggest(self, site, dur: int, d_from: date, d_to: date, count: int, not_before: datetime | None) -> list[Plan]:
-        """Earliest feasible plans; one per primary machine per overlapping window."""
         step = int(self.conf["slot_step_minutes"])
         holidays = {str(h) for h in self.conf.get("holidays", [])}
         chosen: list[Plan] = []
@@ -237,7 +229,6 @@ async def load_ctx(db, service: Service, lo: datetime, hi: datetime, exclude_boo
     return ctx
 
 
-# ---------------------------------------------------------------- quotes
 async def tariff_for(db, service_id, on: date, required: bool = True) -> Tariff | None:
     t = (await db.execute(select(Tariff).where(Tariff.service_id == service_id, Tariff.valid_from <= on, Tariff.valid_to >= on)
                           .order_by(Tariff.valid_from.desc()).limit(1))).scalar_one_or_none()
@@ -268,7 +259,6 @@ async def build_quote(db, service: Service, acres: Decimal | None, on: date, gro
             "computed_at": utcnow().isoformat()}
 
 
-# ---------------------------------------------------------------- helpers
 async def site_of(db, field_id, village_id, farmer: Farmer | None) -> tuple[float, float] | None:
     if field_id:
         f = await db.get(Field, field_id)
@@ -312,16 +302,10 @@ async def next_slots(db, b: Booking, service: Service, count: int = 3) -> list[d
     return [slot_dict(p, b.quote_snapshot.get("estimated_paise", 0), ctx.warnings(p)) for p in plans]
 
 
-# ---------------------------------------------------------------- THE booking function
 async def confirm_booking(db, actor, *, booking: Booking, start: datetime | None = None,
                           resource_ids: list[uuid.UUID] | None = None, on_conflict: ConflictPolicy = ConflictPolicy.fail,
                           mode: str | None = None, reason: str | None = None, allow_past: bool = False,
                           notify: bool = True) -> bool:
-    """Reserve every resource of the service bundle for `booking` in one transaction.
-
-    mode: 'book' (waitlisted/new → confirmed), 'reschedule' (→ rescheduled), 'reassign' (same state, new resources).
-    Returns True when reserved, False when waitlisted. Raises SLOT_CONFLICT (409) with next slots otherwise.
-    """
     service = await db.get(Service, booking.service_id)
     prior = booking.state
     mode = mode or ("book" if prior in (B.waitlisted,) else "reschedule")
@@ -373,7 +357,6 @@ async def confirm_booking(db, actor, *, booking: Booking, start: datetime | None
             async with db.begin_nested():
                 await _release(db, Reservation.booking_id == booking.id)
                 ids = [r.id for r in pl.resources]
-                # A chained job replaces the previous job's soft return leg.
                 await _release(db, Reservation.resource_id.in_(ids), Reservation.kind == RK.travel, Reservation.leg == "return",
                                Reservation.slot.op("&&")(func.tstzrange(pl.reserved_from, pl.reserved_to)))
                 rows = []
@@ -393,7 +376,6 @@ async def confirm_booking(db, actor, *, booking: Booking, start: datetime | None
         except DBAPIError as e:
             if not _is_conflict(e):
                 raise
-            # Someone else committed first: refresh what is busy and re-plan.
             tried.add(key(pl))
             ctx = await load_ctx(db, service, lo, hi, exclude_booking=booking.id)
 
@@ -465,7 +447,6 @@ async def _after_waitlist(db, actor, booking: Booking, notify: bool) -> None:
         await queue_message(db, farmer.phone, TemplateKey.waitlisted, {"ref": ref}, farmer.id, dedupe_key=f"waitlisted:{booking.id}")
 
 
-# ---------------------------------------------------------------- create from request
 async def create_booking(db, actor, request_id: uuid.UUID, start=None, resource_ids=None,
                          on_conflict: ConflictPolicy = ConflictPolicy.fail, note: str | None = None,
                          allow_past: bool = False, notify: bool = True) -> Booking:
@@ -505,9 +486,7 @@ async def create_booking(db, actor, request_id: uuid.UUID, start=None, resource_
     return b
 
 
-# ---------------------------------------------------------------- return-leg restore
 async def _held(db, booking_id) -> list[tuple[uuid.UUID, datetime]]:
-    """(resource, earliest reserved start) of the booking's active reservations."""
     rows = (await db.execute(select(Reservation.resource_id, Reservation.slot).where(
         Reservation.booking_id == booking_id, Reservation.status == ReservationStatus.active))).tuples().all()
     first: dict = {}
@@ -517,8 +496,6 @@ async def _held(db, booking_id) -> list[tuple[uuid.UUID, datetime]]:
 
 
 async def restore_return_legs(db, held: list[tuple[uuid.UUID, datetime]]) -> int:
-    """A chained job replaced the previous job's soft return leg. When the chained job goes away, give it back,
-    unless something else now occupies that time."""
     conf = await cfg.get_all(db)
     depot = (conf["depot_lat"], conf["depot_lng"])
     restored = 0
@@ -550,7 +527,6 @@ async def restore_return_legs(db, held: list[tuple[uuid.UUID, datetime]]) -> int
     return restored
 
 
-# ---------------------------------------------------------------- transitions
 REASON_NEEDED = {B.cancelled, B.interrupted, B.rescheduled}
 
 
@@ -606,7 +582,6 @@ async def transition(db, actor, b: Booking, to: B, reason: str | None, start=Non
     return b
 
 
-# ---------------------------------------------------------------- fair queue
 async def waitlist(db, service_id) -> list[Booking]:
     return list((await db.execute(select(Booking).where(Booking.service_id == service_id, Booking.state == B.waitlisted)
                                   .order_by(Booking.queue_rank, Booking.received_at, Booking.id))).scalars().all())
@@ -620,7 +595,7 @@ async def queue_position(db, b: Booking) -> int | None:
 
 
 async def override_queue(db, actor, booking_id, to_position: int, reason_code: QueueOverrideReason | None,
-                         note: str | None) -> QueueOverride:
+                         note: str | None) -> dict:
     if reason_code is None or not (note and note.strip()):
         raise AppError(ErrorCode.REASON_REQUIRED, "A queue jump needs a reason from the list and a note.",
                        {"required": [k for k, v in (("reason_code", reason_code), ("note", note and note.strip())) if not v]})
@@ -644,13 +619,13 @@ async def override_queue(db, actor, booking_id, to_position: int, reason_code: Q
     else:
         rank = b.queue_rank
     b.queue_rank = rank
-    ov = QueueOverride(booking_id=b.id, from_rank=cur + 1, to_rank=to, reason_code=reason_code, note=note.strip(), actor_id=actor.id)
-    db.add(ov)
+    move = {"from_position": cur + 1, "to_position": to, "reason_code": reason_code, "note": note.strip()}
+    event = await emit(db, actor, "queue.overridden", "booking", b.id, channels=(CH.queue,),
+                       data={"ref": b.ref, "from_position": cur + 1, "to_position": to, "reason_code": reason_code},
+                       before={"position": cur + 1}, after={**move, "position": to}, reason=f"{reason_code}: {note}")
+    assert event is not None
     await db.flush()
-    await emit(db, actor, "queue.overridden", "booking", b.id, channels=(CH.queue,),
-               data={"ref": b.ref, "from_position": cur + 1, "to_position": to, "reason_code": reason_code},
-               before={"position": cur + 1}, after={"position": to}, reason=f"{reason_code}: {note}")
-    return ov
+    return {"override_id": event.id, "booking_id": b.id, **move, "actor_id": actor.id, "at": event.created_at}
 
 
 async def queue_view(db, service: Service) -> dict:
@@ -661,11 +636,12 @@ async def queue_view(db, service: Service) -> dict:
     villages = {v.id: v for v in (await db.execute(select(Village).where(Village.id.in_(vids)))).scalars()}
     reqs = {r.id: r.ref for r in (await db.execute(select(Request).where(Request.id.in_([b.request_id for b in items])))).scalars()}
     ovs: dict = {}
-    for ov, name in (await db.execute(select(QueueOverride, StaffUser.name).join(StaffUser, StaffUser.id == QueueOverride.actor_id)
-                                      .where(QueueOverride.booking_id.in_([b.id for b in items]))
-                                      .order_by(QueueOverride.created_at))).tuples():
-        ovs[ov.booking_id] = {"reason_code": ov.reason_code, "note": ov.note, "actor_name": name, "at": ov.created_at,
-                              "from_position": ov.from_rank, "to_position": ov.to_rank}
+    events = select(AuditEvent, StaffUser.name).outerjoin(StaffUser, StaffUser.id == AuditEvent.actor_id).where(
+        AuditEvent.entity == "booking", AuditEvent.action == "queue.overridden",
+        AuditEvent.entity_id.in_([b.id for b in items]), AuditEvent.after.has_key("reason_code")
+    ).order_by(AuditEvent.created_at, AuditEvent.id)
+    for event, name in (await db.execute(events)).tuples():
+        ovs[event.entity_id] = {**event.after, "actor_name": name or event.actor_role or "Unknown staff", "at": event.created_at}
 
     def vref(vid):
         v = villages.get(vid)
@@ -688,7 +664,6 @@ async def queue_view(db, service: Service) -> dict:
 
 
 async def promote_waitlist(db, service_id, actor=None) -> list[Booking]:
-    """Capacity freed: offer slots to waitlisted bookings in fair order (first eligible first)."""
     promoted = []
     for b in await waitlist(db, service_id):
         try:
@@ -700,7 +675,6 @@ async def promote_waitlist(db, service_id, actor=None) -> list[Booking]:
     return promoted
 
 
-# ---------------------------------------------------------------- surge
 async def surge_out(db, conf: dict | None = None) -> dict:
     conf = conf or await cfg.get_all(db)
     s = dict(conf["surge"])
@@ -726,7 +700,6 @@ async def toggle_surge(db, actor, enabled: bool, note: str | None) -> dict:
     return await surge_out(db)
 
 
-# ---------------------------------------------------------------- operator leave (EMP-01 / AT-08)
 async def add_leave(db, actor, operator_id, start: datetime, end: datetime, kind: RK, note: str | None) -> dict:
     if end <= start:
         raise AppError(ErrorCode.VALIDATION_FAILED, "Leave end must be after start.")
@@ -786,7 +759,6 @@ async def add_leave(db, actor, operator_id, start: datetime, end: datetime, kind
             "start": start, "end": end, "kind": kind, "affected": affected}
 
 
-# ---------------------------------------------------------------- weather hold (SCH-06)
 async def _proposal(db, b: Booking, after: date) -> dict | None:
     service = await db.get(Service, b.service_id)
     ctx = await load_ctx(db, service, ist_at(after, "00:00"), ist_at(after + timedelta(days=3), "23:59"), exclude_booking=b.id)
@@ -844,7 +816,6 @@ async def approve_weather_hold(db, actor, hold: WeatherHold) -> WeatherHold:
     return hold
 
 
-# ---------------------------------------------------------------- read models
 async def booking_out(db, b: Booking) -> dict:
     farmer = await db.get(Farmer, b.farmer_id)
     service = await db.get(Service, b.service_id)

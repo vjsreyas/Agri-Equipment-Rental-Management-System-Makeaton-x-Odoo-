@@ -1,15 +1,14 @@
 import uuid
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from sqlalchemy import select, text
 
 from app.core.enums import ErrorCode, LandUnit
 from app.core.errors import AppError, not_found
-from app.farmers.models import DistrictLandUnit, Field, Village
+from app.farmers.models import DistrictLandUnit, Field, Village, converted_acres
 
 
 async def factor(db, district: str, unit: LandUnit) -> Decimal:
-    """The ONLY place land units become acres: district_land_unit."""
     f = (await db.execute(select(DistrictLandUnit.acres_per_unit).where(
         DistrictLandUnit.district == district, DistrictLandUnit.unit == unit))).scalar_one_or_none()
     if f is None:
@@ -19,23 +18,22 @@ async def factor(db, district: str, unit: LandUnit) -> Decimal:
 
 async def to_acres(db, district: str, unit: LandUnit, value: Decimal) -> tuple[Decimal, Decimal]:
     f = await factor(db, district, unit)
-    return f, (Decimal(value) * f).quantize(Decimal("0.001"), ROUND_HALF_UP)
+    return f, converted_acres(value, f)
 
 
 async def create_field(db, farmer_id: uuid.UUID, data: dict, lineage_id=None, version: int = 1) -> Field:
     v = await db.get(Village, data["village_id"])
     if not v:
         raise not_found("Village")
-    f, acres = await to_acres(db, v.district, data["raw_unit"], data["raw_area"])
+    f = await factor(db, v.district, data["raw_unit"])
     row = Field(farmer_id=farmer_id, lineage_id=lineage_id or uuid.uuid4(), version=version, is_current=True,
-                district=v.district, district_factor=f, acres=acres, **data)
+                district=v.district, district_factor=f, **data)
     db.add(row)
     await db.flush()
     return row
 
 
 async def amend_field(db, field: Field, changes: dict) -> Field:
-    """Edits never mutate history: the old version is closed and a new version inserted."""
     if not field.is_current:
         raise AppError(ErrorCode.CONFLICT, "Only the current version of a field can be edited.")
     data = {k: getattr(field, k) for k in ("village_id", "label", "raw_area", "raw_unit", "lat", "lng", "crop_by_season")}

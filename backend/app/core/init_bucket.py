@@ -1,4 +1,3 @@
-"""Create the private media bucket on start (replaces a minio/mc init container)."""
 import time
 
 from minio import Minio

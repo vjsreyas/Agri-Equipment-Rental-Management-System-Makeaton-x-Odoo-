@@ -1,4 +1,3 @@
-"""Integration health: last success / last error per external service, written by the worker and read by the status panel."""
 from contextlib import asynccontextmanager
 
 from app.config import service as cfg
@@ -16,7 +15,7 @@ async def record(name: str, ok: bool, error: str | None = None) -> None:
             cur = {**cur, "last_success_at": now} if ok else {**cur, "last_error_at": now, "last_error": (error or "")[:300]}
             await cfg.put(db, f"integration.{name}", cur)
             await db.commit()
-    except Exception:  # noqa: BLE001  (health tracking must never break the work it observes)
+    except Exception:  # noqa: BLE001
         pass
 
 

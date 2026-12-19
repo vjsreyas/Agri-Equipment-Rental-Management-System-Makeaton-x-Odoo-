@@ -1,4 +1,3 @@
-"""Small fixture builders (owner-role session)."""
 import uuid
 from datetime import date, timedelta
 from decimal import Decimal
@@ -6,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from app.auth.models import StaffUser
-from app.core.enums import InboundSource, RequestState, ResourceKind, Role
+from app.core.enums import InboundSource, LandUnit, RequestState, ResourceKind, Role
 from app.core.security import hash_secret, make_token
 from app.core.timeutil import ist_today, utcnow
 from app.farmers.models import Farmer, Village
@@ -58,7 +57,8 @@ async def request(db, v, acres="7.5", day: date | None = None, received=None, ph
         await db.flush()
     day = day or ist_today() + timedelta(days=1)
     r = Request(farmer_id=f.id, source=InboundSource.walk_in, phone=f.phone, service_code=service, village_id=v.id,
-                acres=Decimal(acres), preferred_from=day, preferred_to=day, state=RequestState.ready,
+                area_value=Decimal(acres), area_unit=LandUnit.acre, land_factor=Decimal(1),
+                preferred_from=day, preferred_to=day, state=RequestState.ready,
                 received_at=received or utcnow())
     db.add(r)
     await db.flush()

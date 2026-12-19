@@ -1,0 +1,14 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.ruff_cache/
+node_modules/
+DhartiRentals.zip
+*.zip
+.aistudio/
+design/*.png
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/

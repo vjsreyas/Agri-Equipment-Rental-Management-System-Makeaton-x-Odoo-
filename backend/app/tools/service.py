@@ -1,4 +1,3 @@
-"""Small-tool custody (TOOL-01). The deposit lives in its own ledger account and is never revenue."""
 import uuid
 from datetime import timedelta
 
@@ -52,7 +51,6 @@ def days_overdue(co: ToolCheckout) -> int:
 
 
 def day_counts(co: ToolCheckout, at=None) -> tuple[int, int]:
-    """(rental_days, late_days) in IST calendar days. Late days are charged as their own line."""
     end = at or co.in_at or utcnow()
     rental = max(1, (ist_date(end) - ist_date(co.out_at)).days)
     late = max(0, (ist_date(end) - ist_date(co.due_at)).days) if end > co.due_at else 0
@@ -132,7 +130,6 @@ async def checkout(db, actor, tool_id, body) -> ToolCheckout:
 
 
 async def _settle_deposit(db, actor, co: ToolCheckout, inv: Invoice | None, damage: int, dispute_open: bool) -> None:
-    """Take the AGREED damage from the deposit, refund the rest. Rent and late days are never taken from the deposit."""
     deduct = min(damage, co.deposit_paise)
     if deduct and inv:
         billing.post(db, uuid.uuid4(), co.farmer_id, [(A.farmer_receivable, -deduct), (A.deposit, deduct)], "deposit_settle", inv.id, actor,
@@ -198,9 +195,7 @@ async def settle_damage_dispute(db, actor, checkout_id, agreed_paise: int) -> No
     await db.flush()
 
 
-# ---------------------------------------------------------------- daily scan (08:00 IST)
 async def overdue_scan(db) -> dict:
-    """Mark overdue, send the daily Hindi reminder, raise a staff callback after 3 days."""
     today = ist_today()
     sent = callbacks = 0
     for co in (await db.execute(select(ToolCheckout).where(ToolCheckout.in_at.is_(None)))).scalars().all():

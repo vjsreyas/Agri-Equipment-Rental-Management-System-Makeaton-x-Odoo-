@@ -1,4 +1,3 @@
-"""Money. Ledger is insert-only: every business event writes a balanced entry group, corrections are reversals."""
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -27,7 +26,6 @@ def money(d: Decimal | float | int) -> int:
     return int(Decimal(str(d)).quantize(Decimal("1"), ROUND_HALF_UP))
 
 
-# ---------------------------------------------------------------- ledger
 def post(db, group: uuid.UUID, farmer_id, rows: list[tuple[A, int]], ref_type: str, ref_id, actor, resource_id=None,
          reason: str | None = None) -> list[LedgerEntry]:
     assert sum(a for _, a in rows) == 0, "ledger group must balance"
@@ -67,15 +65,13 @@ async def paid_by_invoice(db, invoice_ids: list) -> dict:
     return paid
 
 
-# ---------------------------------------------------------------- invoices
 async def post_invoice(db, actor, farmer_id, lines: list[dict], terms: PaymentTerms = PaymentTerms.immediate,
                        due_on: date | None = None) -> Invoice:
-    """lines: dict(kind, description, qty, unit, rate_paise, amount_paise, job_id|checkout_id, resource_id, evidence)."""
     if terms == PaymentTerms.after_mandi and not due_on:
         raise AppError(ErrorCode.VALIDATION_FAILED, "Pay-after-mandi needs the expected due date.", {"required": ["due_on"]})
     total = sum(x["amount_paise"] for x in lines)
     inv = Invoice(farmer_id=farmer_id, state=InvoiceState.posted, payment_terms=terms, issued_at=utcnow(),
-                  due_on=due_on or (ist_today() + timedelta(days=15)), total_paise=total)
+                  due_on=due_on or (ist_today() + timedelta(days=15)))
     db.add(inv)
     await db.flush()
     for x in lines:
@@ -160,11 +156,12 @@ async def farmer_ref(db, farmer_id) -> dict:
 
 async def invoice_out(db, inv: Invoice) -> dict:
     lines = (await db.execute(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id).order_by(InvoiceLine.created_at, InvoiceLine.id))).scalars().all()
+    total = sum(line.amount_paise for line in lines)
     paid = (await paid_by_invoice(db, [inv.id])).get(inv.id, 0)
     conf = await cfg.get_all(db)
     return {"id": inv.id, "number": inv.number, "farmer": await farmer_ref(db, inv.farmer_id), "state": inv.state,
-            "payment_terms": inv.payment_terms, "issued_at": inv.issued_at, "due_on": inv.due_on, "total_paise": inv.total_paise,
-            "paid_paise": paid, "balance_paise": 0 if inv.state == InvoiceState.void else inv.total_paise - paid,
+            "payment_terms": inv.payment_terms, "issued_at": inv.issued_at, "due_on": inv.due_on, "total_paise": total,
+            "paid_paise": paid, "balance_paise": 0 if inv.state == InvoiceState.void else total - paid,
             "tax_note": "No GST applicable" if not conf["tax_rate_pct"] else "GST applicable",
             "lines": [{"id": x.id, "kind": x.kind, "description": x.description, "job_id": x.job_id, "checkout_id": x.checkout_id,
                        "qty": x.qty, "unit": x.unit, "rate_paise": x.rate_paise, "amount_paise": x.amount_paise,
@@ -234,7 +231,6 @@ async def write_off(db, actor, farmer_id, amount: int, reason: str) -> dict:
     return {"reversal_entry_ids": [e.id for e in es], "original_ids": [], "balance_after_paise": await balance(db, farmer_id)}
 
 
-# ---------------------------------------------------------------- payments
 async def open_invoices(db, farmer_id) -> list[tuple[Invoice, int]]:
     invs = (await db.execute(select(Invoice).where(Invoice.farmer_id == farmer_id, Invoice.state == InvoiceState.posted)
                              .order_by(Invoice.issued_at, Invoice.id))).scalars().all()
@@ -266,7 +262,7 @@ async def record_payment(db, actor, body) -> Payment:
         if sum(x for _, x in plan) > remaining:
             raise AppError(ErrorCode.VALIDATION_FAILED, "Allocations exceed the payment amount.")
     else:
-        for inv, o in opens:  # oldest first
+        for inv, o in opens:
             if remaining <= 0:
                 break
             take = min(o, remaining)
@@ -295,13 +291,11 @@ async def payment_out(db, p: Payment) -> dict:
             "balance_after_paise": await balance(db, p.farmer_id)}
 
 
-# ---------------------------------------------------------------- khata / statement
 def bucket(days_after_due: int) -> str:
     return "d0_30_paise" if days_after_due <= 30 else "d31_60_paise" if days_after_due <= 60 else "d60_plus_paise"
 
 
 async def ageing_for(db, farmer_ids: list | None = None) -> dict:
-    """{farmer_id: {'ageing': {...}, 'oldest_due_on': date}} from unpaid posted invoices."""
     q = select(Invoice).where(Invoice.state == InvoiceState.posted)
     if farmer_ids is not None:
         q = q.where(Invoice.farmer_id.in_(farmer_ids))

@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB, TSTZRANGE, UUID, ExcludeConstr
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import E, Entity
-from app.core.enums import (BillingUnit, BookingState, QueueOverrideReason, ReservationKind, ReservationStatus,
+from app.core.enums import (BillingUnit, BookingState, ReservationKind, ReservationStatus,
                             ServiceCode)
 
 
@@ -71,17 +71,6 @@ class Reservation(Entity):
         ExcludeConstraint(("resource_id", "="), ("slot", "&&"), using="gist",
                           where=text("status <> 'released'"), name="reservation_no_overlap"),
     )
-
-
-class QueueOverride(Entity):
-    """Insert-only."""
-    __tablename__ = "queue_override"
-    booking_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("booking.id"), index=True)
-    from_rank: Mapped[int] = mapped_column(Integer)
-    to_rank: Mapped[int] = mapped_column(Integer)
-    reason_code: Mapped[QueueOverrideReason] = mapped_column(E(QueueOverrideReason))
-    note: Mapped[str]
-    actor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("staff_user.id"))
 
 
 class WeatherHold(Entity):

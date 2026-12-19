@@ -1,4 +1,3 @@
-"""Maintenance, parts, tickets and the breakdown flow (MNT-01)."""
 import uuid
 from datetime import timedelta
 from decimal import Decimal
@@ -23,7 +22,7 @@ TICKET_FLOW = {
     TicketState.open: {TicketState.in_progress, TicketState.waiting_parts, TicketState.resolved},
     TicketState.in_progress: {TicketState.waiting_parts, TicketState.resolved},
     TicketState.waiting_parts: {TicketState.in_progress, TicketState.resolved},
-    TicketState.resolved: {TicketState.in_progress},  # reopen
+    TicketState.resolved: {TicketState.in_progress},
     TicketState.released: set(),
 }
 
@@ -36,7 +35,6 @@ def resource_out(r: Resource) -> dict:
     return {"id": r.id, "kind": r.kind, "code": r.code, "name": r.name, "status": r.status, "engine_hours": r.engine_hours, "specs": r.specs or {}}
 
 
-# ---------------------------------------------------------------- fleet cards
 async def fleet(db, kind: ResourceKind | None, status) -> list[dict]:
     q = select(Resource).where(Resource.kind.in_([ResourceKind.tractor, ResourceKind.combine, ResourceKind.rotavator,
                                                   ResourceKind.seed_drill, ResourceKind.straw_reaper])).order_by(Resource.kind, Resource.code)
@@ -64,7 +62,6 @@ async def fleet(db, kind: ResourceKind | None, status) -> list[dict]:
     return out
 
 
-# ---------------------------------------------------------------- tickets
 async def impact(db, t: ServiceTicket) -> list[dict]:
     rows = (await db.execute(select(Booking).where(Booking.attention_reason == f"machine_down:{t.ref}").order_by(Booking.received_at))).scalars().all()
     out = []
@@ -99,7 +96,7 @@ async def open_ticket(db, actor, resource_id, kind: TicketKind, reason: str, pho
     t = ServiceTicket(resource_id=res.id, job_id=job_id, kind=kind, reason=reason, photo_key=photo, location=location,
                       reported_by=getattr(actor, "id", None), opened_at=utcnow(), client_key=client_key)
     db.add(t)
-    res.status = ResourceStatus.down  # blocked from new assignments (load_ctx only plans active resources)
+    res.status = ResourceStatus.down
     await db.flush()
     await emit(db, actor, "machine.breakdown" if kind == TicketKind.breakdown else "service.due", "resource", res.id,
                channels=(CH.fleet, CH.board), data={"code": res.code, "ticket": t.ref, "reason": reason},
@@ -108,7 +105,6 @@ async def open_ticket(db, actor, resource_id, kind: TicketKind, reason: str, pho
 
 
 async def report_breakdown(db, actor, body) -> dict:
-    """Operator taps 'Breakdown': block the machine, flag affected bookings with alternatives, alert staff via SSE."""
     from app.jobs import service as jobs
     if not await jobs.claim(db, body.client_key, "breakdown", actor):
         t = (await db.execute(select(ServiceTicket).where(ServiceTicket.client_key == body.client_key))).scalar_one()
@@ -181,7 +177,6 @@ async def release(db, actor, t: ServiceTicket) -> ServiceTicket:
 
 
 async def notify_farmers(db, actor, t: ServiceTicket, booking_ids: list[uuid.UUID]) -> int:
-    """Manager approval step: only now do farmers get the fixed Hindi delay message."""
     n = 0
     for bid in booking_ids:
         b = await db.get(Booking, bid)
@@ -194,7 +189,6 @@ async def notify_farmers(db, actor, t: ServiceTicket, booking_ids: list[uuid.UUI
     return n
 
 
-# ---------------------------------------------------------------- parts
 async def part_out(db, p: Part) -> dict:
     qty = (await db.execute(text("SELECT qty FROM v_part_stock WHERE part_id = :p"), {"p": p.id})).scalar() or 0
     return {"id": p.id, "name": p.name, "unit": p.unit, "qty_in_stock": int(qty), "reorder_level": p.reorder_level,
@@ -202,8 +196,6 @@ async def part_out(db, p: Part) -> dict:
 
 
 async def pre_season(db) -> dict:
-    """Parts needed for the next season's forecast services vs stock. Forecast = machines of the kinds each part fits,
-    one service per `interval_hours` of last season's verified hours (min 1 service per machine)."""
     today = ist_today()
     nxt = "kharif-%d" % (today.year + (1 if today.month >= 6 else 0))
     machines = (await db.execute(select(Resource))).scalars().all()

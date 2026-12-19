@@ -1,7 +1,3 @@
-"""Worker: Postgres job_queue (FOR UPDATE SKIP LOCKED) + APScheduler for timed jobs.
-
-The API and the worker only talk through rows (job_queue, outbox_message).
-"""
 import asyncio
 import logging
 import os
@@ -25,7 +21,6 @@ WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
 
 
 async def run_one() -> bool:
-    """Claim and run one due job. Handler effects and job completion commit in ONE transaction."""
     async with SessionLocal() as db:
         job = (await db.execute(select(JobQueue).where(JobQueue.state == QueueJobState.pending, JobQueue.run_at <= utcnow())
                                 .order_by(JobQueue.run_at).limit(1).with_for_update(skip_locked=True))).scalar_one_or_none()
@@ -74,7 +69,6 @@ async def main():
     stop = asyncio.Event()
     scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
     scheduler.add_job(send_outbox, "interval", seconds=2, id="send_outbox", max_instances=1, coalesce=True)
-    # Timed scans go through the same job_queue (retry cap, visible failed state); dedupe key = one per period.
     for kind, trigger in (("tool_overdue_scan", {"hour": 8, "minute": 0}), ("dues_reminders", {"hour": 10, "minute": 0}),
                           ("service_due_scan", {"minute": 5})):
         scheduler.add_job(enqueue_scan, "cron", args=[kind], id=kind, **trigger)

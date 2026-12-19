@@ -1,4 +1,3 @@
-"""Deterministic fakes (AI_MODE=fake). No network, no randomness."""
 import json
 import re
 import uuid
@@ -10,8 +9,6 @@ DEFAULT_TRANSCRIPT = "Rampur se bol raha hoon, 12 bigha soybean, kal seed drill 
 
 
 class FakeSTT:
-    """Audio bytes that decode as UTF-8 text are returned as the transcript (tests and bench use this).
-    Anything else yields the default Hindi sample."""
     name = "fake"
 
     async def transcribe(self, audio: bytes, mime: str) -> str:
@@ -41,8 +38,6 @@ def _find(text: str, table: dict[str, list[str]]) -> str | None:
 
 
 class FakeExtractor:
-    """Keyword/regex stand-in for the LLM. Same contract: returns JSON text for the Extraction schema."""
-
     async def extract_raw(self, transcript: str, cat: Catalogue) -> str:
         low = transcript.lower()
         out: dict[str, dict] = {}
@@ -70,7 +65,6 @@ class FakeExtractor:
 
 
 class FakeWhatsApp:
-    """Records sends in-process. `fail_next` makes the next N sends raise (outbox retry tests)."""
     sent: list[tuple[str, str]] = []
     media: dict[str, tuple[bytes, str]] = {}
     fail_next: int = 0

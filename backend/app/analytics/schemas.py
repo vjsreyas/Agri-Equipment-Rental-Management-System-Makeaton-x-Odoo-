@@ -59,18 +59,17 @@ class AnalyticsTodayOut(Schema):
 
 
 class CostBreakdown(Schema):
-    model_config = ex({"diesel_paise": 285000, "wages_paise": 120000, "maintenance_paise": 50000, "other_paise": 0})
-    diesel_paise: int = F("Allocated diesel.")
+    model_config = ex({"wages_paise": 120000, "maintenance_paise": 50000, "other_paise": 0})
     wages_paise: int = F("Operator wages for its jobs.")
     maintenance_paise: int = F("Maintenance labour + parts.")
     other_paise: int = F("Other approved expenses.")
 
 
 class MachineEconomics(Schema):
-    model_config = ex({"resource": TRACTOR, "revenue_paise": 1270000, "running_cost_paise": 455000, "cost_breakdown": example_of(CostBreakdown),
-                       "contribution_paise": 815000, "hours_working": "41.5", "hours_available": "72.0", "utilisation_pct": 57.6,
+    model_config = ex({"resource": TRACTOR, "revenue_paise": 1270000, "running_cost_paise": 170000, "cost_breakdown": example_of(CostBreakdown),
+                       "contribution_paise": 1100000, "hours_working": "41.5", "hours_available": "72.0", "utilisation_pct": 57.6,
                        "utilisation_denominator": "shift hours minus maintenance blocks", "idle_days": 2, "service_status": "ok",
-                       "diesel_l_per_hour": "3.10", "emi_paise": 1850000})
+                       "emi_paise": 1850000})
     resource: ResourceRef = F("Machine.")
     revenue_paise: int = F("Revenue earned (posted lines, excl. deposits & reversals).")
     running_cost_paise: int = F("Running cost.")
@@ -82,7 +81,6 @@ class MachineEconomics(Schema):
     utilisation_denominator: str = F("Denominator definition.")
     idle_days: int = F("Days without a job in range.")
     service_status: ServiceStatus = F("Service band.")
-    diesel_l_per_hour: Decimal | None = O("Diesel per engine hour.")
     emi_paise: int = F("EMI in range (shown separately, not in running cost).")
 
 
@@ -207,7 +205,7 @@ class PublicQueueOut(Schema):
 
 
 class SseEvent(Schema):
-    """Payload of every SSE message (`event:` line = channel)."""
+    'Payload of every SSE message (`event:` line = channel).'
     model_config = ex({"channel": "board", "type": "booking.confirmed", "entity": "booking", "id": ID_GENERIC,
                        "data": {"ref": "BK-5001", "state": "confirmed"}})
     channel: str = F("Channel: inbox, board, queue, jobs, tools, fleet.")
@@ -218,7 +216,7 @@ class SseEvent(Schema):
 
 
 class SnapshotOut(Schema):
-    """Read-only snapshot behind the owner's share link. Exactly one of the view fields is filled."""
+    "Read-only snapshot behind the owner's share link. Exactly one of the view fields is filled."
     model_config = ex({"view": "collections", "generated_at": TS, "collections": example_of(CollectionsOut), "today": None, "fleet": None,
                        "season": None})
     view: ExportView = F("Which view this snapshot holds.")

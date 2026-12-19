@@ -1,4 +1,3 @@
-"""Audio helpers. WhatsApp voice notes are OGG/Opus; STT providers want WAV."""
 import asyncio
 import shutil
 

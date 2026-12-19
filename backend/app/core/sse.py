@@ -1,4 +1,3 @@
-"""SSE hub: one LISTEN connection per API process, fan-out to subscribers by channel."""
 import asyncio
 import json
 import logging

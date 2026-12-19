@@ -1,4 +1,3 @@
-"""AT-06..AT-10 + state machine (SCH-01..05)."""
 import asyncio
 from datetime import timedelta
 
@@ -26,7 +25,7 @@ async def overlaps(db) -> int:
 async def test_at06_twenty_concurrent_on_eight_tractors(owner_db, client):
     db = owner_db
     mgr = await fx.user(db)
-    v = await fx.village(db, lat=22.7533, lng=75.8937)  # at the depot: no travel buffer
+    v = await fx.village(db, lat=22.7533, lng=75.8937)
     await fx.fleet(db, tractors=8, drills=8, operators=10)
     base = ist_at(ist_today(), "06:00")
     reqs = [await fx.request(db, v, received=base + timedelta(minutes=i)) for i in range(20)]
@@ -43,7 +42,7 @@ async def test_at06_twenty_concurrent_on_eight_tractors(owner_db, client):
     assert await overlaps(db) == 0
     q = (await client.get("/api/v1/queue?service=seed_drill", headers=h)).json()
     waitlisted_reqs = [r.ref for r in reqs if any(x.json()["request_ref"] == r.ref and x.json()["state"] == "waitlisted" for x in res)]
-    assert [i["request_ref"] for i in q["items"]] == waitlisted_reqs  # receipt order
+    assert [i["request_ref"] for i in q["items"]] == waitlisted_reqs
     assert [i["position"] for i in q["items"]] == list(range(1, 13))
 
 
@@ -75,14 +74,12 @@ async def test_at08_operator_leave(owner_db, client):
         "start": at("09:00"), "resource_ids": [str(ts[0].id), str(ds[0].id), str(ops[0].id)]}})).json()
     b2 = (await client.post("/api/v1/bookings", headers=h, json={"request_id": str(r2.id), "slot": {
         "start": at("09:00"), "resource_ids": [str(ts[1].id), str(ds[1].id), str(ops[1].id)]}})).json()
-    # OP-00 on leave tomorrow: OP-01 is busy at the same time → booking flagged
     leave = await client.post(f"/api/v1/operators/{ops[0].id}/leave", headers=h,
                               json={"start": at("07:00"), "end": at("19:00"), "kind": "leave", "note": "Gone home to sow"})
     assert leave.status_code == 201, leave.json()
     assert leave.json()["affected"][0]["outcome"] == "needs_attention"
     got = (await client.get(f"/api/v1/bookings/{b1['id']}", headers=h)).json()
     assert got["needs_attention"] and got["operator"] is None
-    # no new assignment of OP-00 in the leave window
     r3 = await fx.request(db, v)
     await db.commit()
     bad = await client.post("/api/v1/bookings", headers=h, json={"request_id": str(r3.id), "slot": {
@@ -90,7 +87,6 @@ async def test_at08_operator_leave(owner_db, client):
     assert bad.status_code == 409
     sug = (await client.post(f"/api/v1/requests/{r3.id}/slots", headers=h, json={})).json()
     assert all(str(ops[0].id) not in [x["id"] for x in o["resources"]] for o in sug["options"])
-    # OP-01 on leave the day after with a free colleague → reassigned
     assert b2["state"] == "confirmed"
 
 
@@ -117,7 +113,7 @@ async def test_at09_queue_jump_needs_reason(owner_db, client):
     mgr = await fx.user(db)
     v = await fx.village(db)
     base = ist_at(ist_today(), "06:00")
-    reqs = [await fx.request(db, v, received=base + timedelta(minutes=i)) for i in range(3)]  # no fleet → all waitlisted
+    reqs = [await fx.request(db, v, received=base + timedelta(minutes=i)) for i in range(3)]
     await db.commit()
     h = fx.auth(mgr)
     ids = [(await client.post("/api/v1/bookings", headers=h, json={"request_id": str(r.id), "on_conflict": "waitlist"})).json()["id"]
@@ -132,13 +128,15 @@ async def test_at09_queue_jump_needs_reason(owner_db, client):
     assert q["items"][0]["override"]["reason_code"] == "crop_loss_risk"
     audit = (await db.execute(select(AuditEvent).where(AuditEvent.action == "queue.overridden"))).scalars().all()
     assert len(audit) == 1 and audit[0].actor_id == mgr.id and "Seed treated" in audit[0].reason
+    assert ok.json()["override_id"] == str(audit[0].id)
+    assert audit[0].after["reason_code"] == "crop_loss_risk" and audit[0].after["note"] == "Seed treated"
 
 
 async def test_at10_travel_buffer(owner_db, client):
     db = owner_db
     mgr = await fx.user(db)
     a = await fx.village(db, "A", lat=22.7533, lng=75.8937)
-    b = await fx.village(db, "B", lat=22.7533 + 12 / 111.195, lng=75.8937)  # 12 km north
+    b = await fx.village(db, "B", lat=22.7533 + 12 / 111.195, lng=75.8937)
     ts, ds, ops = await fx.fleet(db, tractors=1, drills=1, operators=1)
     ra, rb = await fx.request(db, a, acres="2"), await fx.request(db, b, acres="2")
     await db.commit()
@@ -147,11 +145,11 @@ async def test_at10_travel_buffer(owner_db, client):
     ba = (await client.post("/api/v1/bookings", headers=h, json={"request_id": str(ra.id), "slot": {"start": at("09:00"), "resource_ids": ids}})).json()
     end_a = ba["job_end"]
     too_soon = await client.post("/api/v1/bookings", headers=h, json={"request_id": str(rb.id), "slot": {"start": at("10:30"), "resource_ids": ids}})
-    assert too_soon.status_code == 409  # 12 km × 1.3 ÷ 20 km/h = 47 min travel
+    assert too_soon.status_code == 409
     ok = await client.post("/api/v1/bookings", headers=h, json={"request_id": str(rb.id), "slot": {"start": at("11:10"), "resource_ids": ids}})
     assert ok.status_code == 201, ok.json()
-    assert ok.json()["reserved_from"] >= end_a  # outbound leg starts after A's job
-    assert ok.json()["reserved_to"] > ok.json()["job_end"]  # return leg to depot reserved
+    assert ok.json()["reserved_from"] >= end_a
+    assert ok.json()["reserved_to"] > ok.json()["job_end"]
     assert await overlaps(db) == 0
 
 

@@ -1,4 +1,3 @@
-"""Idempotency-Key middleware for POST/PUT/PATCH/DELETE: reserve key -> run -> store response -> replay on retry."""
 import hashlib
 import json
 

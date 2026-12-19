@@ -57,7 +57,7 @@ async def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bea
                        access_token: str | None = Query(None, include_in_schema=False),
                        db: AsyncSession = Depends(get_db)):
     from app.auth.models import StaffUser
-    token = creds.credentials if creds else access_token  # query param only for EventSource (SSE)
+    token = creds.credentials if creds else access_token
     if not token:
         raise AppError(ErrorCode.UNAUTHORIZED, "Sign in first (Authorization: Bearer <access_token>).")
     data = decode_token(token, "access")
@@ -68,7 +68,6 @@ async def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bea
 
 
 def require(*roles: Role):
-    """Role dependency. Owner is always allowed."""
     allowed = set(roles) | {Role.owner}
 
     async def dep(user=Depends(current_user)):
@@ -83,8 +82,6 @@ ANY_STAFF = (Role.manager, Role.mechanic, Role.operator)
 
 
 class RateLimiter:
-    """In-memory sliding window (per API process) for login attempts."""
-
     def __init__(self, limit: int = 5, window_s: int = 60):
         self.limit, self.window, self.hits = limit, window_s, defaultdict(deque)
 

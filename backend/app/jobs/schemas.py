@@ -129,20 +129,12 @@ class TimelineItem(Schema):
     detail: str | None = O("Short detail.")
 
 
-class FuelAllocOut(Schema):
-    model_config = ex({"fuel_entry_id": ID_GENERIC, "job_id": ID_JOB, "share": "0.625000", "amount_paise": 187500})
-    fuel_entry_id: UUID = F("Fill.")
-    job_id: UUID = F("Job.")
-    share: Decimal = F("Share of the fill (by hours worked).")
-    amount_paise: int = F("Allocated cost (sums exactly to the fill).")
-
-
 JOB = {"id": ID_JOB, "booking_id": ID_BOOKING, "booking_ref": "BK-5001", "booking_state": "verified", "state": "verified",
        "service_code": "rotavator", "farmer_id": ID_FARMER, "farmer_name": "Ramu Patel", "village_name": "Rampur", "operator": OPR,
        "machine": TRACTOR, "implement": None, "window_start": TS2, "window_end": TS3, "travel_started_at": TS2, "arrived_at": TS2,
        "started_at": TS2, "ended_at": TS3, "meter_start": "1204.0", "meter_end": "1209.0", "hours": "5.0", "billable_hours": "4.0",
        "acres_done": "5.000", "confirm_method": "otp", "farmer_confirmed_at": TS3, "otp_status": "verified",
-       "evidence": [example_of(EvidenceOut)], "downtime": [example_of(DowntimeOut)], "fuel": [example_of(FuelAllocOut)],
+       "evidence": [example_of(EvidenceOut)], "downtime": [example_of(DowntimeOut)],
        "timeline": [example_of(TimelineItem)], "invoice_id": None}
 
 
@@ -176,40 +168,8 @@ class JobOut(Schema):
     otp_status: str = F("none | sent | verified | failed.")
     evidence: list[EvidenceOut] = F("Meter, field and farmer photos.")
     downtime: list[DowntimeOut] = F("Downtime entries.")
-    fuel: list[FuelAllocOut] = F("Diesel allocated to this job.")
     timeline: list[TimelineItem] = F("Audit timeline.")
     invoice_id: UUID | None = O("Invoice, once generated.")
-
-
-class FuelIn(Schema):
-    model_config = ex({"resource_id": ID_TRACTOR, "litres": "30.00", "price_per_litre_paise": 9500, "meter": "1209.0",
-                       "receipt_media_key": "receipt/2026/12/20/r.jpg", "job_id": None, "filled_at": TS3, "client_key": "dev1-fuel-7"})
-    resource_id: UUID = F("Machine filled.")
-    litres: Decimal = F("Litres.", gt=0)
-    price_per_litre_paise: int = F("Price per litre, paise.", gt=0)
-    meter: Decimal | None = O("Hour-meter at fill.")
-    receipt_media_key: str | None = O("Receipt photo.")
-    job_id: UUID | None = O("Job, if the fill is for one job.")
-    filled_at: datetime = F("Fill time.")
-    client_key: str | None = O("Offline draft key.")
-
-
-class FuelOut(Schema):
-    model_config = ex({"id": ID_GENERIC, "resource": TRACTOR, "litres": "30.00", "price_per_litre_paise": 9500, "total_paise": 285000,
-                       "meter": "1209.0", "filled_at": TS3, "unusual": False, "litres_per_hour": "3.10", "rolling_avg_lph": "3.00",
-                       "allocations": [example_of(FuelAllocOut)], "receipt_url": None})
-    id: UUID = F("Fill id.")
-    resource: ResourceRef = F("Machine.")
-    litres: Decimal = F("Litres.")
-    price_per_litre_paise: int = F("Price/litre.")
-    total_paise: int = F("Total cost.")
-    meter: Decimal | None = O("Meter at fill.")
-    filled_at: datetime = F("When.")
-    unusual: bool = F("L/engine-hour above rolling average by more than the threshold.")
-    litres_per_hour: Decimal | None = O("This fill's L/h.")
-    rolling_avg_lph: Decimal | None = O("Machine rolling average L/h.")
-    allocations: list[FuelAllocOut] = F("Split across jobs by hours worked.")
-    receipt_url: str | None = O("Signed receipt URL.")
 
 
 class BreakdownIn(Schema):
@@ -251,7 +211,6 @@ class SyncDraft(Schema):
     job_id: UUID | None = O("Job (event/confirm).")
     event: JobEventIn | None = O("Payload for kind=event.")
     confirm: JobConfirmIn | None = O("Payload for kind=confirm.")
-    fuel: FuelIn | None = O("Payload for kind=fuel.")
     breakdown: BreakdownIn | None = O("Payload for kind=breakdown.")
     created_at: datetime = F("Created on device.")
 

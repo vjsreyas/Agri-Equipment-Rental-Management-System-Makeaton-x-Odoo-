@@ -1,5 +1,3 @@
-"""Adapter factory. AI_MODE=fake gives deterministic fakes; live picks providers from env.
-WhatsApp sending is also faked in fake mode so no test or dev run can message a real farmer."""
 from app.ai.base import Extractor, SpeechToText, WhatsApp
 from app.core.config import settings
 

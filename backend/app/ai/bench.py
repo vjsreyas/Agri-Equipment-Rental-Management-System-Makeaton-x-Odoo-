@@ -1,9 +1,3 @@
-"""`make stt-bench`: audio in ./bench/ -> each STT adapter -> extractor -> accuracy vs expected JSON.
-
-Layout: bench/<name>.(ogg|wav|mp3|m4a|opus) + bench/<name>.json with the expected fields, e.g.
-  {"village": "Rampur", "area_value": 12, "area_unit": "bigha", "crop": "soybean", "service": "seed_drill"}
-Fake mode runs only the fake adapter (audio files may hold plain-text transcripts). Live mode runs every provider that has a key.
-"""
 import asyncio
 import json
 import sys

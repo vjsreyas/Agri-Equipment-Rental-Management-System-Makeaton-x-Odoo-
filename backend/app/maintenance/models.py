@@ -39,7 +39,6 @@ class ServiceTicket(Entity):
 
 
 class Part(Entity):
-    """Stock = sum(part_movement.qty) (view v_part_stock)."""
     __tablename__ = "part"
     name: Mapped[str] = mapped_column(unique=True)
     unit: Mapped[str] = mapped_column(default="pcs")

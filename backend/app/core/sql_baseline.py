@@ -1,5 +1,3 @@
-"""Raw SQL for the baseline: extension, sequences, views, insert-only triggers, invariants, grants."""
-
 PRE = [
     "CREATE EXTENSION IF NOT EXISTS btree_gist",
     "CREATE SEQUENCE request_ref_seq START 1001",
@@ -9,13 +7,11 @@ PRE = [
 ]
 
 POST = [
-    # ---- insert-only tables ----
     """CREATE FUNCTION forbid_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION '% is insert-only; write a reversal/new row instead', TG_TABLE_NAME
   USING ERRCODE = 'insufficient_privilege'; END $$""",
     *[f"CREATE TRIGGER {t}_insert_only BEFORE UPDATE OR DELETE ON {t} FOR EACH ROW EXECUTE FUNCTION forbid_mutation()"
       for t in ("ledger_entry", "audit_event", "queue_override")],
-    # ---- fuel allocations sum to the fill total ----
     """CREATE FUNCTION check_fuel_allocation() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE s bigint; t bigint;
 BEGIN
@@ -26,7 +22,6 @@ BEGIN
 END $$""",
     """CREATE CONSTRAINT TRIGGER fuel_allocation_sum AFTER INSERT OR UPDATE ON fuel_allocation
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_fuel_allocation()""",
-    # ---- payment allocations never exceed the payment ----
     """CREATE FUNCTION check_payment_allocation() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE s bigint; p bigint;
 BEGIN
@@ -37,7 +32,6 @@ BEGIN
 END $$""",
     """CREATE CONSTRAINT TRIGGER payment_allocation_sum AFTER INSERT OR UPDATE ON payment_allocation
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION check_payment_allocation()""",
-    # ---- views ----
     """CREATE VIEW v_farmer_balance AS
 SELECT f.id AS farmer_id, f.village_id, COALESCE(SUM(l.amount_paise), 0)::bigint AS balance_paise
 FROM farmer f LEFT JOIN ledger_entry l ON l.farmer_id = f.id AND l.account = 'farmer_receivable'
@@ -105,7 +99,6 @@ blocked AS (
 SELECT COALESCE(w.resource_id, b.resource_id) AS resource_id, COALESCE(w.day, b.day) AS day,
   COALESCE(w.hours, 0)::numeric(8, 2) AS worked_hours, COALESCE(b.hours, 0)::numeric(8, 2) AS blocked_hours
 FROM worked w FULL OUTER JOIN blocked b ON b.resource_id = w.resource_id AND b.day = w.day""",
-    # ---- runtime role: no UPDATE/DELETE on insert-only tables ----
     """DO $$ BEGIN
 IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dharti_app') THEN
   GRANT USAGE ON SCHEMA public TO dharti_app;

@@ -1,4 +1,3 @@
-"""Scenario helpers for phase 3 tests: a small fleet, booked jobs, and a driver that runs the operator flow."""
 import re
 import uuid
 from datetime import timedelta
@@ -75,7 +74,6 @@ async def read_otp(db) -> str:
 
 
 async def work(client, opu, job_id, m0="1204.0", m1="1209.0", acres="5", base=None, downtime_min=None):
-    """Travel -> arrive -> meter -> work -> (downtime) -> area -> meter end -> end work. Leaves the job WORK_ENDED."""
     t = base or (utcnow() - timedelta(hours=20))
     hrs = Decimal(m1) - Decimal(m0)
     await post_ev(client, opu, job_id, "start_travel", t)
@@ -100,7 +98,6 @@ async def verify(client, db, opu, job_id):
 
 
 async def done_job(client, db, w, **kw):
-    """Book, run and verify one job; returns (booking json, job id, operator user)."""
     bk = {k: kw.pop(k) for k in ("service", "start", "day", "phone") if k in kw}
     if "acres" in kw:
         bk["acres"] = kw["acres"]

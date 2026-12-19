@@ -13,8 +13,8 @@ from app.core.schema import Page
 from app.core.security import STAFF, require
 from app.core.timeutil import IST, ist_at, utcnow
 from app.jobs import service
-from app.jobs.models import Dispute, Downtime, FuelEntry, Job
-from app.jobs.schemas import (BreakdownIn, BreakdownOut, DisputeOut, DisputePatch, DowntimeOut, DowntimePatch, FuelIn, FuelOut,
+from app.jobs.models import Dispute, Downtime, Job
+from app.jobs.schemas import (BreakdownIn, BreakdownOut, DisputeOut, DisputePatch, DowntimeOut, DowntimePatch,
                               JobConfirmIn, JobEventIn, JobOut, OpJobOut, OtpOut, SyncIn, SyncOut)
 from app.maintenance import service as maint
 from app.scheduling.models import Booking, Service
@@ -23,7 +23,6 @@ op = APIRouter(tags=["operator"])
 staff = APIRouter(tags=["jobs"])
 OP = require(Role.operator)
 DEP = require(*STAFF)
-FIELD_ROLES = require(Role.operator, Role.manager)
 ISO = datetime.fromisoformat
 
 
@@ -57,15 +56,13 @@ async def send_otp(job_id: uuid.UUID, db: AsyncSession = Depends(get_db), user=D
 async def confirm(job_id: uuid.UUID, body: JobConfirmIn, db: AsyncSession = Depends(get_db), user=Depends(OP)):
     job = await service.load_job(db, user, job_id)
     err = await service.confirm_job(db, user, job, body)
-    await db.commit()  # wrong-OTP counters and lockouts must persist even when we answer with an error
+    await db.commit()
     if err:
         raise err
     return await service.op_job_out(db, job)
 
 
 async def _apply_draft(db, user, d):
-    """Apply one offline draft. Never creates or moves a reservation.
-    Returns (entity_id, applied, error). `error` is a returned (not raised) AppError so counters it changed persist."""
     if d.kind == SyncDraftKind.event:
         if not (d.event and d.job_id):
             raise AppError(ErrorCode.VALIDATION_FAILED, "kind=event needs job_id and event.")
@@ -77,10 +74,6 @@ async def _apply_draft(db, user, d):
         job = await service.load_job(db, user, d.job_id)
         err = await service.confirm_job(db, user, job, d.confirm)
         return job.id, err is None, err
-    if d.kind == SyncDraftKind.fuel:
-        if not d.fuel:
-            raise AppError(ErrorCode.VALIDATION_FAILED, "kind=fuel needs fuel.")
-        return (await service.log_fuel(db, user, d.fuel)).id, True, None
     if not d.breakdown:
         raise AppError(ErrorCode.VALIDATION_FAILED, "kind=breakdown needs breakdown.")
     return (await maint.report_breakdown(db, user, d.breakdown))["ticket_id"], True, None
@@ -102,13 +95,6 @@ async def sync(body: SyncIn, db: AsyncSession = Depends(get_db), user=Depends(OP
             results.append({"client_key": d.client_key, "status": SyncStatus.rejected, "entity_id": None, "error": err_body(e)})
     await db.commit()
     return {"results": results, "server_time": utcnow()}
-
-
-@op.post("/op/fuel", response_model=FuelOut, status_code=201, summary="Log diesel fill")
-async def fuel(body: FuelIn, db: AsyncSession = Depends(get_db), user=Depends(FIELD_ROLES)):
-    e = await service.log_fuel(db, user, body)
-    await db.commit()
-    return await service.fuel_out(db, e)
 
 
 @op.post("/op/breakdown", response_model=BreakdownOut, status_code=201, summary="Report breakdown (blocks machine, alerts staff)")
@@ -137,7 +123,7 @@ async def list_jobs(state: JobState | None = None, service_code: ServiceCode | N
 
 
 
-@staff.get("/jobs/{job_id}", response_model=JobOut, summary="Job card with evidence, downtime, fuel and timeline")
+@staff.get("/jobs/{job_id}", response_model=JobOut, summary="Job card with evidence, downtime and timeline")
 async def get_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db), _=Depends(DEP)):
     job = await db.get(Job, job_id)
     if not job:
@@ -173,18 +159,6 @@ async def patch_dispute(dispute_id: uuid.UUID, body: DisputePatch, db: AsyncSess
     await service.resolve_dispute(db, actor, d, body)
     await db.commit()
     return await service.dispute_out(db, d)
-
-
-@staff.get("/fuel", response_model=Page(FuelOut), tags=["fleet"], summary="Diesel log with unusual-consumption flags")
-async def list_fuel(resource_id: uuid.UUID | None = None, unusual: bool | None = None, cursor: str | None = None,
-                    limit: int = Query(50, le=200), db: AsyncSession = Depends(get_db), _=Depends(require(*STAFF, Role.mechanic))):
-    stmt = select(FuelEntry)
-    if resource_id:
-        stmt = stmt.where(FuelEntry.resource_id == resource_id)
-    if unusual is not None:
-        stmt = stmt.where(FuelEntry.unusual == unusual)
-    items, nxt = await paginate(db, stmt, FuelEntry.filled_at, FuelEntry.id, cursor, limit, desc=True, cast=ISO)
-    return {"items": [await service.fuel_out(db, e) for e in items], "next_cursor": nxt}
 
 
 __all__ = ["IST"]

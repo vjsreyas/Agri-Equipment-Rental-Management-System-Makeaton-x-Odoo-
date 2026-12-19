@@ -1,12 +1,22 @@
 import uuid
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import ARRAY, Float, ForeignKey, Index, Numeric, UniqueConstraint, text
+from sqlalchemy import ARRAY, Float, ForeignKey, Index, Numeric, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.core.db import E, Entity
 from app.core.enums import LandUnit
+
+
+def converted_acres(value: Decimal, factor: Decimal) -> Decimal:
+    return (Decimal(value) * Decimal(factor)).quantize(Decimal("0.001"), ROUND_HALF_UP)
+
+
+def raw_area_precision(value: Decimal) -> Decimal:
+    value = Decimal(value)
+    return value.quantize(Decimal("0.001")) if value.as_tuple().exponent > -3 else value
 
 
 class Village(Entity):
@@ -44,7 +54,6 @@ class Farmer(Entity):
 
 
 class Field(Entity):
-    """Versioned: an edit inserts a new row with the same lineage_id and version+1."""
     __tablename__ = "field"
     farmer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("farmer.id"), index=True)
     village_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("village.id"))
@@ -52,14 +61,29 @@ class Field(Entity):
     version: Mapped[int] = mapped_column(default=1)
     is_current: Mapped[bool] = mapped_column(default=True)
     label: Mapped[str | None]
-    raw_area: Mapped[Decimal] = mapped_column(Numeric(10, 3))
+    raw_area: Mapped[Decimal] = mapped_column(Numeric())
     raw_unit: Mapped[LandUnit] = mapped_column(E(LandUnit))
     district: Mapped[str]
     district_factor: Mapped[Decimal] = mapped_column(Numeric(8, 4))
-    acres: Mapped[Decimal] = mapped_column(Numeric(8, 3))
+    acres_override: Mapped[Decimal | None] = mapped_column(Numeric(8, 3))
     lat: Mapped[float | None] = mapped_column(Float)
     lng: Mapped[float | None] = mapped_column(Float)
     crop_by_season: Mapped[dict] = mapped_column(default=dict)
+    @validates("raw_area")
+    def _raw_area_precision(self, _, value: Decimal) -> Decimal:
+        return raw_area_precision(value)
+
+    @hybrid_property
+    def acres(self) -> Decimal:
+        if self.acres_override is not None:
+            return self.acres_override
+        return converted_acres(self.raw_area, self.district_factor)
+
+    @acres.inplace.expression
+    @classmethod
+    def _acres_expression(cls):
+        return func.coalesce(cls.acres_override, func.round(cls.raw_area * cls.district_factor, 3))
+
     __table_args__ = (
         UniqueConstraint("lineage_id", "version"),
         Index("uq_field_current", "lineage_id", unique=True, postgresql_where=text("is_current")),

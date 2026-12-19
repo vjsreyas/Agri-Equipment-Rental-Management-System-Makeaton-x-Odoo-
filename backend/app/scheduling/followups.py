@@ -1,4 +1,3 @@
-"""Scheduled and event-driven follow-ups: straw-reaper prompt (SCH-07), dues reminders (FIN-02), service-due scan (MNT-01)."""
 import uuid
 from datetime import timedelta
 
@@ -25,7 +24,6 @@ from app.scheduling.models import Booking, Service
 
 
 async def straw_reaper_prompt(db, job_id: uuid.UUID) -> Request | None:
-    """Combine job VERIFIED -> one linked straw-reaper request (not a booking) + Hindi offer. One per field per season."""
     job = await db.get(Job, job_id)
     b = await db.get(Booking, job.booking_id)
     straw = (await db.execute(select(Service).where(Service.code == ServiceCode.straw_reaper))).scalar_one()
@@ -39,7 +37,7 @@ async def straw_reaper_prompt(db, job_id: uuid.UUID) -> Request | None:
     acres = job.acres_done or b.acres
     first = today + timedelta(days=1)
     r = Request(farmer_id=farmer.id, field_id=b.field_id, source=InboundSource.phone_entry, phone=farmer.phone, service_code=ServiceCode.straw_reaper,
-                village_id=b.village_id, area_value=acres, area_unit=LandUnit.acre, land_factor=1, acres=acres, preferred_from=first,
+                village_id=b.village_id, area_value=acres, area_unit=LandUnit.acre, land_factor=1, preferred_from=first,
                 preferred_to=first + timedelta(days=7), state=RequestState.ready, received_at=utcnow(), origin_job_id=job.id, dedupe_key=key,
                 notes="Auto: post-harvest straw reaper offer after combine job", extracted={}, confidence={}, missing_fields=[])
     db.add(r)
@@ -50,14 +48,13 @@ async def straw_reaper_prompt(db, job_id: uuid.UUID) -> Request | None:
     if site:
         ctx = await sched.load_ctx(db, straw, ist_at(first, "00:00"), ist_at(first + timedelta(days=10), "23:59"))
         plans = ctx.suggest(site, sched.duration_minutes(straw, acres, ctx.conf), first, first + timedelta(days=10), 1, utcnow())
-        if plans:  # the date comes from availability, never from a model
+        if plans:
             await queue_message(db, farmer.phone, TemplateKey.straw_reaper_offer, {"date": fmt_ist(plans[0].start, "%d/%m/%Y"), "ref": r.ref},
                                 farmer.id, dedupe_key=f"straw_offer:{r.id}")
     return r
 
 
 async def dues_reminders(db) -> int:
-    """Hindi reminder on the due date, then weekly, until the balance is zero."""
     today = ist_today()
     sent = 0
     from app.billing.models import Invoice
@@ -80,7 +77,6 @@ async def dues_reminders(db) -> int:
 
 
 async def service_due_scan(db) -> int:
-    """Flag due-soon and overdue machines once per status change per day."""
     today = ist_today()
     start = ist_at(today, "00:00")
     n = 0

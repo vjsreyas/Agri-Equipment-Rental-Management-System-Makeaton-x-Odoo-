@@ -44,7 +44,6 @@ def _locked(u: StaffUser) -> None:
 
 
 async def _failed(db, u: StaffUser, msg: str) -> None:
-    """Count the failure (committed even though we raise) and lock the account after N in a row."""
     u.failed_logins += 1
     locked = u.failed_logins >= settings.lockout_max_fails
     if locked:

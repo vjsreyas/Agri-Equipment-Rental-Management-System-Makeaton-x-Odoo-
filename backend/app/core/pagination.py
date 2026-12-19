@@ -20,7 +20,6 @@ def decode(cursor: str) -> list[str]:
 
 
 async def paginate(db, stmt: Select, sort_col, id_col, cursor: str | None, limit: int, desc: bool = False, cast=None):
-    """Keyset pagination on (sort_col, id) over a select of ORM entities. Returns (items, next_cursor)."""
     if cursor:
         sv, iv = decode(cursor)
         sv = cast(sv) if cast else sv

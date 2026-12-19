@@ -44,7 +44,6 @@ class Entity(Base):
 
 
 def E(enum_cls):
-    """Enum stored as varchar with its value (wire format)."""
     return SAEnum(enum_cls, native_enum=False, length=32, values_callable=lambda e: [m.value for m in e],
                   validate_strings=True, create_constraint=False)
 

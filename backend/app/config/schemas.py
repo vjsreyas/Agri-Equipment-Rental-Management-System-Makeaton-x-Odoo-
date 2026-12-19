@@ -164,7 +164,7 @@ class IntegrationStatusOut(Schema):
 
 
 class EnumsOut(Schema):
-    """All enums in one place so the frontend can generate TS union types."""
+    'All enums in one place so the frontend can generate TS union types.'
     model_config = ex({k: [m.value for m in getattr(en, c)] for k, c in [
         ("roles", "Role"), ("permissions", "Permission"), ("booking_states", "BookingState"), ("job_states", "JobState"),
         ("request_states", "RequestState"), ("services", "ServiceCode"), ("sources", "InboundSource"),
@@ -236,7 +236,7 @@ class HealthOut(Schema):
 
 
 class JobQueueOut(Schema):
-    """Background job. `failed` = retries exhausted (visible, never retried silently again)."""
+    'Background job. `failed` = retries exhausted (visible, never retried silently again).'
     model_config = ex({"id": ID_GENERIC, "kind": "process_inbound", "state": "failed", "attempts": 5, "max_attempts": 5,
                        "last_error": "STT provider timeout", "run_at": TS, "created_at": TS})
     id: UUID = F("Job id.")

@@ -1,0 +1,99 @@
+@base = http://localhost:8000/api/v1
+
+###
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{"username": "manager@dharti.local", "password": "manager123"}
+
+###
+@token = {{login.response.body.access_token}}
+
+###
+GET {{base}}/me
+Authorization: Bearer {{token}}
+
+###
+GET {{base}}/farmers?phone=%2B919826012345
+Authorization: Bearer {{token}}
+
+###
+# @name req
+POST {{base}}/requests
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: walkin-001
+
+{"source": "walk_in", "phone": "+919826012345", "service_code": "seed_drill", "area_value": "12", "area_unit": "bigha",
+ "preferred_from": "2026-12-21", "preferred_to": "2026-12-22"}
+
+###
+POST {{base}}/requests/{{req.response.body.id}}/slots
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+###
+# @name booking
+POST {{base}}/bookings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: book-001
+
+{"request_id": "{{req.response.body.id}}", "on_conflict": "waitlist"}
+
+###
+GET {{base}}/board?kinds=tractor&kinds=operator
+Authorization: Bearer {{token}}
+
+###
+GET {{base}}/queue?service=seed_drill
+Authorization: Bearer {{token}}
+
+###
+POST {{base}}/queue/override
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"booking_id": "{{booking.response.body.id}}", "to_position": 1}
+
+###
+PUT {{base}}/settings/surge
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"enabled": true, "trigger_note": "100 mm rain reached"}
+
+###
+GET {{base}}/operators
+Authorization: Bearer {{token}}
+
+###
+PATCH {{base}}/bookings/{{booking.response.body.id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"to_state": "cancelled", "reason": "Farmer request"}
+
+###
+POST {{base}}/media/upload-url
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"purpose": "meter_photo", "content_type": "image/jpeg"}
+
+###
+# @name op
+POST {{base}}/auth/operator-login
+Content-Type: application/json
+
+{"phone": "+919000000101", "pin": "1234"}
+
+###
+GET {{base}}/op/jobs
+Authorization: Bearer {{op.response.body.access_token}}
+
+###
+GET {{base}}/stream?channels=board&channels=queue&access_token={{token}}

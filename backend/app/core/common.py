@@ -1,11 +1,9 @@
-"""Shared response building blocks (refs, slots, errors)."""
 from datetime import datetime
 from uuid import UUID
 
 from app.core.enums import ErrorCode, ResourceKind
 from app.core.schema import F, O, Schema, ex
 
-# Stable example ids used across fixtures/examples.
 ID_FARMER = "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01"
 ID_VILLAGE = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e01"
 ID_FIELD = "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c01"

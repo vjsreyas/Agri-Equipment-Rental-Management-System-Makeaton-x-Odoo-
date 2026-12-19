@@ -1,4 +1,3 @@
-"""Live providers (AI_MODE=live). Plain httpx, no SDKs. Not exercised by the test-suite (needs keys)."""
 import base64
 
 import httpx
@@ -82,8 +81,6 @@ class OpenAIExtractor:
 
 
 class CloudWhatsApp:
-    """WhatsApp Cloud API. Free-form text is valid inside the 24 h window of the farmer's message."""
-
     def _h(self):
         return {"Authorization": f"Bearer {settings.whatsapp_access_token}"}
 

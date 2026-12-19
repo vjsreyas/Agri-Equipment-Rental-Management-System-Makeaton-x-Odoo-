@@ -1,4 +1,3 @@
-"""Service bands (MNT-01): by engine hours and by date, whichever comes first."""
 from datetime import timedelta
 from decimal import Decimal
 
@@ -35,6 +34,5 @@ def band(engine_hours, plan: ServicePlan | None, today) -> dict:
 
 
 async def overdue_map(db, today) -> dict:
-    """{resource_id: code} for machines past a service interval."""
     rows = (await db.execute(select(Resource, ServicePlan).join(ServicePlan, ServicePlan.resource_id == Resource.id))).tuples().all()
     return {r.id: r.code for r, p in rows if band(r.engine_hours, p, today)["status"] == ServiceStatus.overdue}

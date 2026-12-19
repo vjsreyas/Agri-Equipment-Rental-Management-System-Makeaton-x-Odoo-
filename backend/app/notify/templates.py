@@ -1,4 +1,3 @@
-"""Fixed Hindi templates. The only text ever sent to farmers. Params are filled by the backend, never by the LLM."""
 from app.core.enums import ServiceCode, TemplateKey as T
 
 TEMPLATES: dict[T, str] = {
@@ -43,7 +42,6 @@ def render(key: T, params: dict) -> str:
 
 
 def inr(paise: int) -> str:
-    """Indian grouping: 120000000 paise -> '12,00,000'."""
     r = str(round(paise / 100))
     if len(r) <= 3:
         return r
@@ -55,7 +53,6 @@ def inr(paise: int) -> str:
     return ",".join(([head] if head else []) + groups) + "," + tail
 
 
-# Fixed clarification questions for POST /requests/{id}/ask-farmer (the {question} param of the `clarify` template).
 QUESTIONS: dict[str, str] = {
     "area_value": "आपके खेत का रकबा कितना है? (बीघा या एकड़ में बताएं)",
     "area_unit": "रकबा बीघा में है या एकड़ में?",

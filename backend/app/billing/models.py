@@ -2,8 +2,8 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import ARRAY, CheckConstraint, ForeignKey, Integer, Numeric, String, UniqueConstraint, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import ARRAY, BigInteger, CheckConstraint, ForeignKey, Integer, Numeric, String, UniqueConstraint, func, select, text
+from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from app.core.db import E, Entity
 from app.core.enums import InvoiceLineKind, InvoiceState, LedgerAccount, PaymentMethod, PaymentTerms, SubsidyState
@@ -17,7 +17,6 @@ class Invoice(Entity):
     payment_terms: Mapped[PaymentTerms] = mapped_column(E(PaymentTerms), default=PaymentTerms.immediate)
     issued_at: Mapped[datetime | None]
     due_on: Mapped[date | None]
-    total_paise: Mapped[int] = mapped_column(default=0)
     voided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("staff_user.id"))
     void_reason: Mapped[str | None]
 
@@ -39,8 +38,15 @@ class InvoiceLine(Entity):
                                       name="verified_source"),)
 
 
+Invoice.total_paise = column_property(
+    select(func.coalesce(func.sum(InvoiceLine.amount_paise), 0).cast(BigInteger))
+    .where(InvoiceLine.invoice_id == Invoice.id)
+    .correlate_except(InvoiceLine)
+    .scalar_subquery()
+)
+
+
 class LedgerEntry(Entity):
-    """Insert-only. amount_paise > 0 = debit. Receivable balance = sum over farmer_receivable."""
     __tablename__ = "ledger_entry"
     account: Mapped[LedgerAccount] = mapped_column(E(LedgerAccount), index=True)
     farmer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("farmer.id"), index=True)
@@ -69,7 +75,6 @@ class Payment(Entity):
 
 
 class PaymentAllocation(Entity):
-    """Sum per payment <= payment amount (deferred constraint trigger)."""
     __tablename__ = "payment_allocation"
     payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payment.id"), index=True)
     invoice_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("invoice.id"), index=True)
@@ -119,14 +124,3 @@ class WageRule(Entity):
     per_day_paise: Mapped[int | None]
     overtime_after_hours: Mapped[Decimal] = mapped_column(Numeric(4, 1), default=8)
     overtime_multiplier: Mapped[Decimal] = mapped_column(Numeric(4, 2), default=Decimal("1.5"))
-
-
-class PayPeriodLine(Entity):
-    __tablename__ = "pay_period_line"
-    operator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("resource.id"))
-    period_start: Mapped[date]
-    period_end: Mapped[date]
-    hours: Mapped[Decimal] = mapped_column(Numeric(8, 2))
-    overtime_hours: Mapped[Decimal] = mapped_column(Numeric(8, 2), default=0)
-    amount_paise: Mapped[int]
-    __table_args__ = (UniqueConstraint("operator_id", "period_start", "period_end"),)

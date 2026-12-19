@@ -1,0 +1,197 @@
+import { useState } from 'react';
+import type { S } from '../../api/client';
+import { useApi, useApiMutation } from '../../api/hooks';
+import { Field, DataTable, PagedTable, Tabs, usePaged, rupeesToPaise } from '../../components/data';
+import { Input, QueryState, Select, Textarea, useToast } from '../../components/kit';
+import { Button, Modal, Panel, StatusTag, type Tone } from '../../components/ui';
+import { useAuth } from '../../auth/AuthContext';
+import { useI18n } from '../../i18n';
+import { useFmt } from '../../lib/format';
+
+type Tab = 'fleet' | 'tickets' | 'parts' | 'pre';
+const SVC: Record<string, Tone> = { ok: 'emerald', due_soon: 'amber', overdue: 'red' };
+
+export function FleetScreen() {
+  const { t } = useI18n();
+  const [tab, setTab] = useState<Tab>('fleet');
+  return (
+    <Panel title={t('nav.fleet')}>
+      <Tabs value={tab} onChange={setTab} tabs={[
+        { key: 'fleet', label: t('nav.fleet') }, { key: 'tickets', label: t('fleet.tickets') },
+        { key: 'parts', label: t('fleet.parts') }, { key: 'pre', label: t('fleet.preSeason') }]} />
+      {tab === 'fleet' && <FleetList />}
+      {tab === 'tickets' && <Tickets />}
+      {tab === 'parts' && <Parts />}
+      {tab === 'pre' && <PreSeason />}
+    </Panel>
+  );
+}
+
+function FleetList() {
+  const { t, e } = useI18n();
+  const fmt = useFmt();
+  return (
+    <PagedTable path="/api/v1/fleet" rowKey={(r) => r.resource.id} cols={[
+      { head: t('b.machine'), cell: (r) => <>{r.resource.name}<div className="text-[11px] text-[#738279]">{r.resource.code} · {e('resource_kind', r.resource.kind)}</div></> },
+      { head: t('b.status'), cell: (r) => <>{r.blocked && <StatusTag tone="red" label={t('fleet.blocked')} />} {r.resource.status !== 'active' && <StatusTag tone="amber" label={e('resource_status', r.resource.status)} />}</> },
+      { head: t('fleet.service'), cell: (r) => <StatusTag tone={SVC[r.service_status]} label={e('service_status', r.service_status)} /> },
+      { head: t('fleet.engineHours'), cell: (r) => fmt.num(r.resource.engine_hours), className: 'text-right' },
+      { head: t('fleet.nextService'), cell: (r) => [r.next_service_hours && t('common.hours', { v: fmt.num(r.next_service_hours) }), r.next_service_on && fmt.date(r.next_service_on)].filter(Boolean).join(' / ') },
+      { head: t('fleet.seasonHours'), cell: (r) => fmt.num(r.hours_this_season), className: 'text-right' },
+      { head: t('fleet.utilisation'), cell: (r) => (r.utilisation_pct == null ? '' : `${fmt.num(r.utilisation_pct)}%`), className: 'text-right' },
+    ]} />
+  );
+}
+
+function Tickets() {
+  const { t, e } = useI18n();
+  const fmt = useFmt();
+  const [sel, setSel] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const { can } = useAuth();
+  return (
+    <>
+      {can('maintenance.manage') && <div className="mb-2"><Button size="sm" variant="primary" onClick={() => setAdding(true)}>{t('fleet.newTicket')}</Button></div>}
+      <PagedTable path="/api/v1/tickets" rowKey={(r) => r.id} onRow={(r) => setSel(r.id)} cols={[
+        { head: t('farmers.ref'), cell: (r) => r.ref },
+        { head: t('b.machine'), cell: (r) => r.resource.name },
+        { head: t('fleet.kind'), cell: (r) => e('ticket_kind', r.kind) },
+        { head: t('b.status'), cell: (r) => <StatusTag label={e('ticket_state', r.state)} /> },
+        { head: t('b.reason'), cell: (r) => r.reason },
+        { head: t('fleet.impact'), cell: (r) => r.impact.length || '' },
+        { head: t('b.date'), cell: (r) => fmt.date(r.opened_at) },
+      ]} />
+      {adding && <NewTicket onClose={() => setAdding(false)} />}
+      {sel && <TicketDetail id={sel} onClose={() => setSel(null)} />}
+    </>
+  );
+}
+
+function NewTicket({ onClose }: { onClose: () => void }) {
+  const { t, e } = useI18n();
+  const toast = useToast();
+  const fleet = usePaged('/api/v1/fleet', {}, 200);
+  const [res, setRes] = useState('');
+  const [kind, setKind] = useState<S<'TicketKind'> | ''>('');
+  const [reason, setReason] = useState('');
+  const m = useApiMutation('post', '/api/v1/tickets', ['/api/v1/tickets', '/api/v1/fleet']);
+  return (
+    <Modal open title={t('fleet.newTicket')} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={t('b.machine')}>
+          <Select value={res} onChange={(ev) => setRes(ev.target.value)}><option value="" />{fleet.items.map((f) => <option key={f.resource.id} value={f.resource.id}>{f.resource.name}</option>)}</Select>
+        </Field>
+        <Field label={t('fleet.kind')}>
+          <Select value={kind} onChange={(ev) => setKind(ev.target.value as S<'TicketKind'>)}><option value="" />{(['preventive', 'breakdown'] as const).map((k) => <option key={k} value={k}>{e('ticket_kind', k)}</option>)}</Select>
+        </Field>
+        <Field label={t('b.reason')}><Textarea value={reason} onChange={(ev) => setReason(ev.target.value)} /></Field>
+        <Button variant="primary" disabled={!res || !kind || !reason || m.isPending} onClick={() => m.mutate({ body: { resource_id: res, kind: kind as S<'TicketKind'>, reason } }, { onSuccess: onClose, onError: toast.error })}>{t('b.save')}</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function TicketDetail({ id, onClose }: { id: string; onClose: () => void }) {
+  const { t, e } = useI18n();
+  const fmt = useFmt();
+  const toast = useToast();
+  const { can } = useAuth();
+  const list = usePaged('/api/v1/tickets', {});
+  const enums = useApi('/api/v1/meta/enums', {}, { staleTime: Infinity });
+  const tk = list.items.find((x) => x.id === id);
+  const [labour, setLabour] = useState('');
+  const patch = useApiMutation('patch', '/api/v1/tickets/{ticket_id}', ['/api/v1/tickets', '/api/v1/fleet']);
+  const release = useApiMutation('post', '/api/v1/tickets/{ticket_id}/release', ['/api/v1/tickets', '/api/v1/fleet']);
+  const notify = useApiMutation('post', '/api/v1/tickets/{ticket_id}/notify-farmers', ['/api/v1/tickets']);
+  const manage = can('maintenance.manage');
+  return (
+    <Modal open title={tk ? `${tk.ref} · ${tk.resource.name}` : t('fleet.tickets')} onClose={onClose} width="max-w-3xl">
+      <QueryState q={list}>
+        {tk && (
+          <div className="space-y-4 text-[13px]">
+            <p>{tk.reason}</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <StatusTag label={e('ticket_state', tk.state)} />
+              {manage && (
+                <Select className="max-w-[12rem]" value={tk.state} onChange={(ev) => patch.mutate({ path: { ticket_id: tk.id }, body: { state: ev.target.value as S<'TicketState'> } }, { onError: toast.error, onSuccess: () => list.refetch() })}>
+                  {(enums.data?.ticket_states ?? []).filter((s) => s !== 'released').map((s) => <option key={s} value={s}>{e('ticket_state', s)}</option>)}
+                </Select>
+              )}
+              {manage && tk.state === 'resolved' && <Button variant="primary" size="sm" onClick={() => release.mutate({ path: { ticket_id: tk.id } }, { onError: toast.error, onSuccess: () => list.refetch() })}>{t('fleet.release')}</Button>}
+            </div>
+            {manage && (
+              <div className="flex items-end gap-2">
+                <Field label={t('fleet.labour')}><Input inputMode="decimal" placeholder={fmt.money(tk.labour_paise)} value={labour} onChange={(ev) => setLabour(ev.target.value)} /></Field>
+                <Button size="sm" disabled={!labour} onClick={() => patch.mutate({ path: { ticket_id: tk.id }, body: { labour_paise: rupeesToPaise(labour) } }, { onError: toast.error, onSuccess: () => { setLabour(''); list.refetch(); } })}>{t('b.save')}</Button>
+              </div>
+            )}
+            {tk.parts.length > 0 && <DataTable rows={tk.parts} rowKey={(r) => r.part_id} cols={[
+              { head: t('fleet.part'), cell: (r) => r.name }, { head: t('fleet.qty'), cell: (r) => r.qty }, { head: t('fleet.unitCost'), cell: (r) => fmt.money(r.unit_cost_paise) }]} />}
+            {tk.impact.length > 0 && (
+              <section>
+                <h3 className="font-semibold mb-1">{t('fleet.impact')}</h3>
+                <DataTable rows={tk.impact} rowKey={(r) => r.booking_id} cols={[
+                  { head: t('farmers.ref'), cell: (r) => r.ref },
+                  { head: t('b.farmer'), cell: (r) => `${r.farmer_name} · ${r.farmer_phone}` },
+                  { head: t('b.date'), cell: (r) => fmt.dateTime(r.job_start) },
+                  { head: t('fleet.alternatives'), cell: (r) => r.alternatives.map((a) => fmt.dateTime(a.start)).join(', ') },
+                  { head: '', cell: (r) => r.notified ? <StatusTag tone="emerald" label={t('fleet.notified')} /> : manage ? (
+                    <Button size="sm" onClick={() => notify.mutate({ path: { ticket_id: tk.id }, body: { booking_ids: [r.booking_id] } }, { onError: toast.error, onSuccess: () => list.refetch() })}>{t('fleet.notify')}</Button>) : null },
+                ]} />
+              </section>
+            )}
+          </div>
+        )}
+      </QueryState>
+    </Modal>
+  );
+}
+
+function Parts() {
+  const { t, e } = useI18n();
+  const fmt = useFmt();
+  const toast = useToast();
+  const { can } = useAuth();
+  const [below, setBelow] = useState(false);
+  const [sel, setSel] = useState<S<'PartOut'> | null>(null);
+  const [qty, setQty] = useState('');
+  const mv = useApiMutation('post', '/api/v1/parts/{part_id}/movements', ['/api/v1/parts']);
+  return (
+    <>
+      <label className="flex items-center gap-2 text-[13px] mb-2"><input type="checkbox" checked={below} onChange={(ev) => setBelow(ev.target.checked)} />{t('fleet.belowReorder')}</label>
+      <PagedTable path="/api/v1/parts" query={{ below_reorder: below || undefined }} rowKey={(r) => r.id} onRow={can('maintenance.manage') ? setSel : undefined} cols={[
+        { head: t('fleet.part'), cell: (r) => r.name },
+        { head: t('fleet.stock'), cell: (r) => <span className={r.below_reorder ? 'text-[#B91C1C] font-semibold' : ''}>{r.qty_in_stock} {r.unit}</span> },
+        { head: t('fleet.reorder'), cell: (r) => r.reorder_level },
+        { head: t('fleet.unitCost'), cell: (r) => fmt.money(r.unit_cost_paise) },
+        { head: t('fleet.fits'), cell: (r) => r.fits_kinds.map((k) => e('resource_kind', k)).join(', ') },
+      ]} />
+      {sel && (
+        <Modal open title={sel.name} onClose={() => setSel(null)}>
+          <Field label={t('fleet.movement')}><Input type="number" value={qty} onChange={(ev) => setQty(ev.target.value)} /></Field>
+          <div className="mt-3"><Button variant="primary" disabled={!qty || Number(qty) === 0} onClick={() => mv.mutate({ path: { part_id: sel.id }, body: { qty: Number(qty) } }, { onError: toast.error, onSuccess: () => { setSel(null); setQty(''); } })}>{t('b.save')}</Button></div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function PreSeason() {
+  const { t } = useI18n();
+  const r = useApi('/api/v1/reports/pre-season');
+  return (
+    <QueryState q={r}>
+      {r.data && (
+        <>
+          <p className="text-[12px] text-[#738279] mb-2">{r.data.season} · {r.data.forecast_basis}</p>
+          <DataTable rows={r.data.items} rowKey={(x) => x.part.id} cols={[
+            { head: t('fleet.part'), cell: (x) => x.part.name },
+            { head: t('fleet.needed'), cell: (x) => x.needed_qty },
+            { head: t('fleet.stock'), cell: (x) => x.in_stock },
+            { head: t('fleet.shortfall'), cell: (x) => <span className={x.shortfall > 0 ? 'text-[#B91C1C] font-semibold' : ''}>{x.shortfall}</span> },
+          ]} />
+        </>
+      )}
+    </QueryState>
+  );
+}

@@ -106,8 +106,7 @@ async def get_queue(service: ServiceCode = Query(ServiceCode.seed_drill), db: As
 async def queue_override(body: QueueOverrideIn, db: AsyncSession = Depends(get_db), actor=Depends(DEP)):
     ov = await svc.override_queue(db, actor, body.booking_id, body.to_position, body.reason_code, body.note)
     await db.commit()
-    return {"override_id": ov.id, "booking_id": ov.booking_id, "from_position": ov.from_rank, "to_position": ov.to_rank,
-            "reason_code": ov.reason_code, "note": ov.note, "actor_id": ov.actor_id, "at": ov.created_at}
+    return ov
 
 
 @router.get("/resources", response_model=Page(ResourceOut), tags=["fleet"], summary="Machines, implements, tools and operators")

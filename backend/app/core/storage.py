@@ -8,7 +8,6 @@ from app.core.config import settings
 
 @lru_cache
 def public_client() -> Minio:
-    # Presigning is offline; region avoids a network lookup. Host must be what the browser reaches.
     return Minio(settings.minio_public_endpoint, settings.minio_access_key, settings.minio_secret_key,
                  secure=settings.minio_secure, region="us-east-1")
 
@@ -27,7 +26,6 @@ def internal_client() -> Minio:
 
 
 async def put_bytes(key: str, data: bytes, content_type: str) -> None:
-    """Server-side upload (worker). The minio SDK is blocking, so run it in a thread."""
     import asyncio
     import io
     await asyncio.to_thread(internal_client().put_object, settings.minio_bucket, key, io.BytesIO(data), len(data),
@@ -35,7 +33,6 @@ async def put_bytes(key: str, data: bytes, content_type: str) -> None:
 
 
 async def stat(key: str) -> tuple[int, str] | None:
-    """(size, content_type) of a stored object, or None when it was never uploaded."""
     import asyncio
 
     def _stat():

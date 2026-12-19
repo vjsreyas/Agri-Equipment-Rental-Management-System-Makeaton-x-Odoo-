@@ -1,4 +1,3 @@
-"""python -m app.export_openapi > docs/openapi.json"""
 import json
 
 from app.main import app

@@ -1,4 +1,3 @@
-"""Allowed state transitions (defined once). Every move must go through `check` + an audit event."""
 from app.core.enums import BookingState as B
 from app.core.enums import ErrorCode, JobState as J, RequestState as R, SubsidyState as S
 from app.core.errors import AppError
@@ -23,9 +22,7 @@ REQUEST: dict[R, set[R]] = {
     R.clarification_requested: {R.needs_review, R.ready, R.rejected, R.merged, R.converted},
     R.converted: set(), R.rejected: set(), R.merged: set(),
 }
-# Booking states that hold reservations.
 ACTIVE_BOOKING = {B.confirmed, B.rescheduled, B.dispatched, B.in_progress}
-# Transitions driven by operator job evidence or billing, not by PATCH /bookings.
 EVIDENCE_DRIVEN = {B.in_progress, B.completed, B.verified, B.disputed, B.invoiced}
 
 JOB: dict[J, set[J]] = {

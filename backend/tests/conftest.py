@@ -20,7 +20,6 @@ def migrate():
 
 @pytest.fixture
 async def owner_db():
-    """Owner-role session for fixtures (truncate + seed reference data)."""
     from app.seed import seed_reference, wipe
     eng = create_async_engine(settings.migration_database_url)
     async with async_sessionmaker(eng, expire_on_commit=False)() as db:

@@ -1,4 +1,3 @@
-"""Loans/EMI, subsidy workflow, expenses, payroll (FIN-03)."""
 import calendar
 from collections import defaultdict
 from datetime import date
@@ -25,7 +24,6 @@ def _on(y: int, m: int, day: int) -> date:
 
 
 def next_due(loan: LoanEmi) -> date | None:
-    """First due date after `paid_through` (or on/after the start date when nothing is paid yet)."""
     floor = loan.paid_through
     y, m = (floor or loan.start_on).year, (floor or loan.start_on).month
     d = _on(y, m, loan.due_day)
@@ -78,7 +76,6 @@ async def advance_subsidy(db, actor, c: SubsidyClaim, to: S | None, docs, note) 
 
 
 async def payroll(db, start: date, end: date) -> dict:
-    """Verified hours per operator per IST day; overtime beyond the rule's daily threshold."""
     from app.jobs.models import Job
     from app.core.enums import JobState
     rows = (await db.execute(select(Job).where(Job.state == JobState.verified, Job.started_at.is_not(None), Job.ended_at.is_not(None),

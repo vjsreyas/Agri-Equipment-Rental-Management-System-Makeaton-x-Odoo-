@@ -1,7 +1,3 @@
-"""Demo seed: `python -m app.seed` (runs as the DB owner; wipes and reloads everything).
-
-SEED_SCENARIO=rain adds 3 hired-in seed drills so the AT-06 demo (20 requests on 8 tractors) confirms exactly 8.
-"""
 import asyncio
 import os
 import random
@@ -34,7 +30,6 @@ from app.scheduling.models import Reservation, Service, Tariff
 from app.tools.models import ToolCheckout
 
 SERVICES = [
-    # code, name, name_hi, bundle, unit, acres/hour, setup
     (ServiceCode.rotavator, "Tractor + Rotavator", "ट्रैक्टर + रोटावेटर", ["tractor", "rotavator", "operator"], BillingUnit.hour, "1.000", 15),
     (ServiceCode.seed_drill, "Seed Drill", "सीड ड्रिल", ["tractor", "seed_drill", "operator"], BillingUnit.acre, "2.000", 20),
     (ServiceCode.combine, "Combine Harvester", "कंबाइन हार्वेस्टर", ["combine", "operator"], BillingUnit.acre, "1.500", 20),
@@ -63,7 +58,6 @@ OPERATORS = ["Suresh Yadav", "Ramesh Chouhan", "Ajay Patidar", "Vikram Thakur", 
 
 
 async def seed_reference(db) -> dict:
-    """Services, seasonal tariffs and district land units (also used by tests)."""
     svc = {}
     for code, name, hi, bundle, unit, rate, setup in SERVICES:
         s = Service(code=code, name=name, name_hi=hi, bundle=bundle, billing_unit=unit,
@@ -101,17 +95,15 @@ async def seed(db, scenario: str | None) -> dict:
     await seed_reference(db)
     await cfg.put(db, "surge", {"enabled": False, "trigger_note": "100 mm rain advisory", "toggled_at": None, "toggled_by": None})
 
-    # ---- villages
     villages = []
     for i, (n, hi) in enumerate(VILLAGES):
         district = "Indore" if i < 34 else ("Dewas" if i < 37 else "Ujjain")
         v = Village(name=n, name_hi=hi, district=district, lat=round(22.62 + rnd.random() * 0.32, 5), lng=round(75.62 + rnd.random() * 0.4, 5))
         villages.append(v)
         db.add(v)
-    villages[0].lat, villages[0].lng = 22.8121, 75.7912  # Rampur (demo)
+    villages[0].lat, villages[0].lng = 22.8121, 75.7912
     await db.flush()
 
-    # ---- staff
     owner = StaffUser(name="Harish Patidar", phone="+919000000001", email="owner@dharti.local", role=Role.owner,
                       password_hash=hash_secret("owner123"))
     manager = StaffUser(name="Meena Sharma", phone="+919000000002", email="manager@dharti.local", role=Role.manager,
@@ -120,7 +112,6 @@ async def seed(db, scenario: str | None) -> dict:
                          password_hash=hash_secret("mechanic123"))
     db.add_all([owner, manager, mechanic])
 
-    # ---- fleet
     def res(kind, code, name, **specs):
         r = Resource(kind=kind, code=code, name=name, specs=specs, engine_hours=Decimal(specs.pop("hours", 0)))
         db.add(r)
@@ -150,7 +141,6 @@ async def seed(db, scenario: str | None) -> dict:
         db.add(StaffUser(name=o.name, phone=f"+9190000001{i + 1:02d}", role=Role.operator, pin_hash=hash_secret("1234"),
                          resource_id=o.id, language="hi"))
         db.add(WageRule(operator_id=o.id, per_hour_paise=15000, per_day_paise=None))
-    # maintenance: CH-01 is 80 engine hours past its 250 h service (exception demo)
     for m in tractors + combines:
         last = m.engine_hours - (Decimal(330) if m.code == "CH-01" else Decimal(rnd.randint(20, 200)))
         db.add(ServicePlan(resource_id=m.id, interval_hours=Decimal(250), interval_days=180, last_service_hours=last,
@@ -169,7 +159,6 @@ async def seed(db, scenario: str | None) -> dict:
     db.add(SubsidyClaim(resource_id=combines[1].id, scheme="SMAM 40% harvester", rate=Decimal("0.4000"), amount_paise=1080000000,
                         state=SubsidyState.submitted, submitted_on=date(2026, 9, 20), docs=[]))
 
-    # ---- farmers, groups, fields
     group = FarmerGroup(name="Rampur sarpanch group", agreed_rate_rules={"discount_pct": 10})
     db.add(group)
     await db.flush()
@@ -193,14 +182,13 @@ async def seed(db, scenario: str | None) -> dict:
             factor = Decimal(UNITS[v.district])
             fl = Field(farmer_id=f.id, village_id=v.id, lineage_id=uuid.uuid4(), version=1, is_current=True,
                        label="Nadi wala khet" if k == 0 else "Sadak wala khet", raw_area=bigha, raw_unit=LandUnit.bigha,
-                       district=v.district, district_factor=factor, acres=(bigha * factor).quantize(Decimal("0.001")),
+                       district=v.district, district_factor=factor,
                        lat=round(v.lat + rnd.uniform(-0.01, 0.01), 5), lng=round(v.lng + rnd.uniform(-0.01, 0.01), 5),
                        crop_by_season={"kharif-2026": "soybean", "rabi-2026": "wheat"})
             db.add(fl)
             fields.append((f, v, fl))
     await db.flush()
 
-    # ---- history: kharif sowing (seed drill), soybean harvest (combine), rabi prep (rotavator) – all via confirm_booking
     async def request_for(f, v, fl, code, day, source=InboundSource.whatsapp_voice, state=RequestState.ready, received=None):
         ev = InboundEvent(source=source, provider_msg_id=f"seed-{uuid.uuid4()}", phone=f.phone, payload={"seed": True},
                           received_at=received or ist_at(day - timedelta(days=1), "18:00"))
@@ -208,7 +196,7 @@ async def seed(db, scenario: str | None) -> dict:
         await db.flush()
         r = Request(event_id=ev.id, farmer_id=f.id, field_id=fl.id, source=source, phone=f.phone, service_code=code, village_id=v.id,
                     crop=fl.crop_by_season.get("kharif-2026"), area_value=fl.raw_area, area_unit=fl.raw_unit, land_factor=fl.district_factor,
-                    acres=fl.acres, preferred_from=day, preferred_to=day + timedelta(days=1), state=state, received_at=ev.received_at,
+                    preferred_from=day, preferred_to=day + timedelta(days=1), state=state, received_at=ev.received_at,
                     confidence={"village": 0.95, "area_value": 0.93, "service": 0.97, "preferred_date": 0.9}, missing_fields=[])
         db.add(r)
         await db.flush()
@@ -226,7 +214,7 @@ async def seed(db, scenario: str | None) -> dict:
             try:
                 async with db.begin_nested():
                     b = await sched.create_booking(db, owner, r.id, allow_past=True, notify=False)
-            except Exception:  # noqa: BLE001 - fleet full that day; skip
+            except Exception:  # noqa: BLE001
                 continue
             if b.state != BookingState.confirmed:
                 continue
@@ -239,12 +227,11 @@ async def seed(db, scenario: str | None) -> dict:
             job.meter_end = prim.engine_hours + hours
             prim.engine_hours = job.meter_end
             job.acres_done, job.farmer_confirmed_at, job.confirm_method = b.acres, e + timedelta(minutes=5), ConfirmMethod.otp
-            # invoice + ledger (posted), most paid partly or fully
             rate = b.quote_snapshot["rate_paise"]
             qty = hours if code == ServiceCode.rotavator else b.acres
             amount = int((Decimal(qty) * rate).to_integral_value())
             inv = Invoice(farmer_id=f.id, state=InvoiceState.posted, payment_terms=PaymentTerms.after_mandi, issued_at=e + timedelta(hours=2),
-                          due_on=(e + timedelta(days=30)).date(), total_paise=amount)
+                          due_on=(e + timedelta(days=30)).date())
             db.add(inv)
             await db.flush()
             db.add(InvoiceLine(invoice_id=inv.id, job_id=job.id, resource_id=prim.id, kind=InvoiceLineKind.service,
@@ -268,7 +255,6 @@ async def seed(db, scenario: str | None) -> dict:
                        "payment", pay.id, manager.id)
     await db.flush()
 
-    # ---- today / tomorrow: maintenance block on T-08, confirmed jobs, inbox drafts
     today = ist_today()
     db.add(Reservation(resource_id=tractors[7].id, kind=ReservationKind.maintenance,
                        slot=Range(ist_at(today + timedelta(days=1), "07:00"), ist_at(today + timedelta(days=1), "11:00"), bounds="[)"),
@@ -291,7 +277,6 @@ async def seed(db, scenario: str | None) -> dict:
         f, v, fl = fields[rnd.randrange(len(fields))]
         await request_for(f, v, fl, ServiceCode.seed_drill if j % 2 else ServiceCode.rotavator, today + timedelta(days=1),
                           state=RequestState.needs_review, received=ist_at(today, f"0{6 + j}:15"))
-    # one missed call waiting for a callback
     ev = InboundEvent(source=InboundSource.missed_call, provider_msg_id=f"seed-mc-{uuid.uuid4()}", phone=farmers[5][0].phone,
                       payload={"seed": True}, received_at=ist_at(today, "07:40"))
     db.add(ev)
@@ -299,7 +284,6 @@ async def seed(db, scenario: str | None) -> dict:
     db.add(CallbackTask(event_id=ev.id, farmer_id=farmers[5][0].id, phone=farmers[5][0].phone, reason="missed_call",
                         due_at=ist_at(today, "08:10")))
 
-    # ---- tools: 5 out, one 3 days overdue
     for k, t in enumerate(tools[:5]):
         f = farmers[20 + k][0]
         out = ist_at(today - timedelta(days=6 if k == 0 else 1), "09:00")

@@ -7,7 +7,6 @@ from app.notify.templates import render
 
 async def queue_message(db, to_phone: str, template: TemplateKey, params: dict, farmer_id=None,
                         dedupe_key: str | None = None) -> None:
-    """Transactional outbox: the row commits with the business change; the worker sends it."""
     params = {k: str(v) for k, v in params.items()}
     await db.execute(insert(OutboxMessage).values(
         to_phone=to_phone, farmer_id=farmer_id, template=template.value, params=params,

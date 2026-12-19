@@ -1,16 +1,13 @@
-"""Pydantic helpers: every model carries field descriptions and one `examples` entry."""
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
 def F(description: str, **kw) -> Any:
-    """Required field with description."""
     return Field(description=description, **kw)
 
 
 def O(description: str, default: Any = None, **kw) -> Any:  # noqa: E743
-    """Optional field with description and default."""
     if "default_factory" in kw:
         return Field(description=description, **kw)
     return Field(default, description=description, **kw)
@@ -32,7 +29,6 @@ _pages: dict[type, type] = {}
 
 
 def Page(model: type[BaseModel]) -> type[BaseModel]:
-    """Cursor page {items, next_cursor} for `model`, with an auto-built example."""
     if model not in _pages:
         ns = {
             "__annotations__": {"items": list[model], "next_cursor": str | None},

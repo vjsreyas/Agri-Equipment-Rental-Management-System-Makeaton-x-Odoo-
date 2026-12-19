@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, Numeric, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, Numeric
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import E, Entity
@@ -68,28 +68,3 @@ class Dispute(Entity):
     resolution: Mapped[str | None]
     resolved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("staff_user.id"))
     resolved_at: Mapped[datetime | None]
-
-
-class FuelEntry(Entity):
-    __tablename__ = "fuel_entry"
-    resource_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("resource.id"), index=True)
-    operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("resource.id"))
-    job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("job.id"))
-    litres: Mapped[Decimal] = mapped_column(Numeric(8, 2))
-    price_paise: Mapped[int]
-    total_paise: Mapped[int]
-    meter: Mapped[Decimal | None] = mapped_column(Numeric(10, 1))
-    receipt_key: Mapped[str | None]
-    filled_at: Mapped[datetime]
-    unusual: Mapped[bool] = mapped_column(default=False)
-    client_key: Mapped[str | None] = mapped_column(unique=True)
-
-
-class FuelAllocation(Entity):
-    """Sum of amount_paise per fuel_entry must equal its total (deferred constraint trigger)."""
-    __tablename__ = "fuel_allocation"
-    fuel_entry_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("fuel_entry.id"), index=True)
-    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("job.id"), index=True)
-    share: Mapped[Decimal] = mapped_column(Numeric(7, 6))
-    amount_paise: Mapped[int]
-    __table_args__ = (UniqueConstraint("fuel_entry_id", "job_id"),)

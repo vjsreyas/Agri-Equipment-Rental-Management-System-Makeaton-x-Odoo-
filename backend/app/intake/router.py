@@ -142,7 +142,6 @@ def _verify_signature(raw: bytes, header: str | None) -> None:
         raise AppError(ErrorCode.INVALID_SIGNATURE, "Webhook signature does not match.")
 
 
-# ---------------- webhooks (signature-verified, not JWT)
 @hooks.get("/webhooks/whatsapp", response_class=PlainTextResponse, summary="Meta webhook verification (hub.challenge)")
 async def wa_verify(mode: str = Query(alias="hub.mode"), token: str = Query(alias="hub.verify_token"),
                     challenge: str = Query(alias="hub.challenge")):
@@ -157,7 +156,7 @@ async def wa_verify(mode: str = Query(alias="hub.mode"), token: str = Query(alia
                 "example": WhatsAppWebhookIn.model_config["json_schema_extra"]["examples"][0]}}}})
 async def wa_receive(request: HttpRequest, db: AsyncSession = Depends(get_db),
                      x_hub_signature_256: str | None = Header(None, description="sha256=HMAC of the RAW body with the app secret.")):
-    raw = await request.body()  # signature is checked on the raw bytes, before any parsing
+    raw = await request.body()
     _verify_signature(raw, x_hub_signature_256)
     try:
         WhatsAppWebhookIn.model_validate_json(raw)

@@ -1,4 +1,3 @@
-"""Phase 3 security: lockouts, job retry cap, voice-note throttle, upload limits."""
 import json
 from datetime import timedelta
 
@@ -38,14 +37,13 @@ async def test_staff_login_locks_after_five_failures_for_fifteen_minutes(owner_d
         codes.append(r.status_code)
     assert codes == [401, 401, 401, 401, 429] and r.json()["code"] == "RATE_LIMITED" and r.json()["details"]["retry_after_s"] == 900
     login_limiter.hits.clear()
-    locked = await client.post("/api/v1/auth/login", json={"username": u.email, "password": "pw123456"})  # right password, still locked
+    locked = await client.post("/api/v1/auth/login", json={"username": u.email, "password": "pw123456"})
     assert locked.status_code == 429 and 0 < locked.json()["details"]["retry_after_s"] <= 901
     await db.execute(text("UPDATE staff_user SET locked_until = now() - interval '1 minute'"))
     await db.commit()
     ok = await client.post("/api/v1/auth/login", json={"username": u.email, "password": "pw123456"})
     assert ok.status_code == 200
     assert await count(db, "SELECT failed_logins FROM staff_user") == 0
-    # four failures then a success resets the counter: no lock
     login_limiter.hits.clear()
     for _ in range(4):
         await client.post("/api/v1/auth/login", json={"username": u.email, "password": "bad"})
@@ -76,13 +74,13 @@ async def test_farmer_otp_locks_after_five_wrong_codes(owner_db, client):
     await work(client, opu, job_id)
     assert (await client.post(f"/api/v1/op/jobs/{job_id}/otp", headers=h)).status_code == 200
     again = await client.post(f"/api/v1/op/jobs/{job_id}/otp", headers=h)
-    assert again.status_code == 429  # one OTP per 30 s
+    assert again.status_code == 429
     otp = await read_otp(db)
     wrong = "0000" if otp != "0000" else "1111"
     res = [await client.post(f"/api/v1/op/jobs/{job_id}/confirm", headers=h, json={"method": "otp", "otp": wrong}) for _ in range(5)]
     assert [r.status_code for r in res] == [422, 422, 422, 422, 429]
     right = await client.post(f"/api/v1/op/jobs/{job_id}/confirm", headers=h, json={"method": "otp", "otp": otp})
-    assert right.status_code in (422, 429) and (await db.execute(text("SELECT state FROM job"))).scalar() == "work_ended"  # locked, and the old code is void
+    assert right.status_code in (422, 429) and (await db.execute(text("SELECT state FROM job"))).scalar() == "work_ended"
     assert (await client.post(f"/api/v1/op/jobs/{job_id}/otp", headers=h)).status_code == 429
     await db.execute(text("UPDATE job SET otp_locked_until = now() - interval '1 minute', otp_expires_at = now() - interval '1 hour'"))
     await db.commit()
@@ -106,7 +104,7 @@ async def test_job_retry_cap_gives_a_visible_failed_state(owner_db, client):
         await db.commit()
         row = (await db.execute(text("SELECT state, attempts FROM job_queue"))).one()
         assert row == ("pending" if i < 5 else "failed", i)
-    assert await run_one() is False  # capped: never picked again
+    assert await run_one() is False
     own = fx.auth(owner)
     failed = (await client.get("/api/v1/system/jobs", headers=own)).json()["items"]
     assert len(failed) == 1 and failed[0]["state"] == "failed" and failed[0]["attempts"] == 5 and "no_such_handler" in failed[0]["last_error"]
@@ -127,19 +125,19 @@ async def test_voice_notes_are_throttled_per_sender(owner_db, client):
     for i in range(settings.voice_note_limit + 2):
         raw, h = signed(envelope(msg_id=f"wamid.spam{i}", phone="919826055555"))
         codes.append((await client.post("/api/v1/webhooks/whatsapp", content=raw, headers=h)).status_code)
-    assert set(codes) == {200}  # always acknowledged so Meta stops retrying
+    assert set(codes) == {200}
     rows = (await db.execute(text("SELECT status, error FROM inbound_event ORDER BY received_at, provider_msg_id"))).all()
     assert sum(1 for r in rows if r[0] == "received") == settings.voice_note_limit
     throttled = [r for r in rows if r[0] == "unhandled"]
     assert len(throttled) == 2 and all("throttled" in r[1] for r in throttled)
     assert await count(db, "SELECT count(*) FROM job_queue WHERE kind = 'process_inbound'") == settings.voice_note_limit
-    raw, h = signed(envelope(msg_id="wamid.other", phone="919826066666"))  # another sender is unaffected
+    raw, h = signed(envelope(msg_id="wamid.other", phone="919826066666"))
     assert (await client.post("/api/v1/webhooks/whatsapp", content=raw, headers=h)).json()["status"] == "accepted"
     assert await count(db, "SELECT count(*) FROM job_queue WHERE kind = 'process_inbound'") == settings.voice_note_limit + 1
     mgr = await fx.user(db)
     await db.commit()
     inbox = (await client.get("/api/v1/inbox?limit=50", headers=fx.auth(mgr))).json()["items"]
-    assert sum(1 for i in inbox if i["kind"] == "unhandled") == 2  # staff can see what was held back
+    assert sum(1 for i in inbox if i["kind"] == "unhandled") == 2
 
 
 async def test_upload_type_and_size_limits(owner_db, client, monkeypatch):
@@ -156,7 +154,6 @@ async def test_upload_type_and_size_limits(owner_db, client, monkeypatch):
         r = await client.post(url, headers=h, json=body)
         assert r.status_code == 422 and r.json()["code"] == "VALIDATION_FAILED", body
     assert (await client.post(url, headers=h, json={"purpose": "subsidy_doc", "content_type": "application/pdf", "size_bytes": 3_000_000})).status_code == 200
-    # a presigned PUT cannot cap size, so the real object is re-checked when its key is attached
     b, job_id = await book(client, db, w)
     opu, t = w.ops[0], utcnow() - timedelta(hours=2)
     await post_ev(client, opu, job_id, "start_travel", t)
@@ -175,15 +172,23 @@ async def test_upload_type_and_size_limits(owner_db, client, monkeypatch):
     async def meter(k, **kw):
         return await client.post(f"/api/v1/op/jobs/{job_id}/events", headers=fx.auth(opu),
                                  json=ev("meter_start", t + timedelta(minutes=6), meter_value="10.0", media_key=k, **kw))
-    assert (await meter(key)).status_code == 422 and "not uploaded" in (await meter(key)).json()["message"]  # missing object
+    assert (await meter(key)).status_code == 422 and "not uploaded" in (await meter(key)).json()["message"]
     objs[key] = (settings.max_image_bytes + 1, "image/jpeg")
     big = await meter(key)
-    assert big.status_code == 422 and removed == [key]  # oversized object is deleted
+    assert big.status_code == 422 and removed == [key]
     objs[key] = (1000, "application/x-msdownload")
     assert (await meter(key)).status_code == 422 and removed == [key, key]
-    assert (await meter("voice_note/2026/12/19/a.ogg")).status_code == 422  # wrong purpose prefix
+    assert (await meter("voice_note/2026/12/19/a.ogg")).status_code == 422
     assert (await meter("meter_photo/../../etc/passwd")).status_code == 422
     objs[key] = (180_000, "image/jpeg")
     assert (await meter(key)).status_code == 200
     assert await count(db, "SELECT count(*) FROM job_evidence WHERE media_key = :k", k=key) == 1
     assert json and Role
+
+
+def test_public_link_points_at_web_app_when_configured(monkeypatch):
+    from app.core.links import public_url
+    monkeypatch.setattr(settings, "public_web_url", "")
+    assert "/api/v1/p/bill/" in public_url("bill", {"k": "bill"})
+    monkeypatch.setattr(settings, "public_web_url", "https://app.example.com/")
+    assert public_url("bill", {"k": "bill"}).startswith("https://app.example.com/p/bill/")

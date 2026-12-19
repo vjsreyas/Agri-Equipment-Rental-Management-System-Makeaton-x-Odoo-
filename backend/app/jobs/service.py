@@ -1,10 +1,9 @@
-"""Operator job execution (OPS-01), fuel (FUEL-01), disputes. Rules live here; routers stay thin."""
 import hashlib
 import hmac
 import secrets
 import uuid
 from datetime import datetime, timedelta
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -25,7 +24,7 @@ from app.core.timeutil import IST, ist_date, utcnow
 from app.farmers import service as farmers
 from app.farmers.models import Farmer, Field, Village
 from app.fleet.models import Resource
-from app.jobs.models import Dispute, Downtime, FuelAllocation, FuelEntry, Job, JobEvidence
+from app.jobs.models import Dispute, Downtime, Job, JobEvidence
 from app.jobs.schemas import JobConfirmIn, JobEventIn
 from app.notify.service import queue_message
 from app.scheduling.models import Booking, Reservation, Service
@@ -37,19 +36,17 @@ def rref(r: Resource | None) -> dict | None:
     return r and {"id": r.id, "kind": r.kind, "code": r.code, "name": r.name}
 
 
-# ---------------------------------------------------------------- access + dedupe
 async def load_job(db, user, job_id: uuid.UUID, lock: bool = True) -> Job:
     q = select(Job).where(Job.id == job_id)
     job = (await db.execute(q.with_for_update() if lock else q)).scalar_one_or_none()
     if job is None:
         raise not_found("Job")
-    if user.role == Role.operator and job.operator_id != user.resource_id:  # service-layer check, not just the route
+    if user.role == Role.operator and job.operator_id != user.resource_id:
         raise AppError(ErrorCode.FORBIDDEN, "This job is not assigned to you.")
     return job
 
 
 async def claim(db, client_key: str | None, kind: str, actor) -> bool:
-    """True the first time a client draft key is seen. Replays return False and change nothing."""
     if not client_key:
         return True
     try:
@@ -61,7 +58,6 @@ async def claim(db, client_key: str | None, kind: str, actor) -> bool:
         return False
 
 
-# ---------------------------------------------------------------- events
 async def _evidence(db, job, kind: EvidenceKind, ev: JobEventIn, value=None, ocr=None, purpose: MP = MP.meter_photo) -> None:
     await media.require(ev.media_key, purpose)
     db.add(JobEvidence(job_id=job.id, kind=kind, media_key=ev.media_key, ocr_value=ocr if ocr is not None else ev.ocr_value,
@@ -78,7 +74,6 @@ async def _booking_to(db, actor, b: Booking, to: B, reason: str | None = None) -
 
 
 async def apply_event(db, actor, job: Job, ev: JobEventIn) -> bool:
-    """Returns False when the draft was already applied. Never touches reservations."""
     if not await claim(db, ev.client_key, f"job_event:{ev.type}", actor):
         return False
     b = await db.get(Booking, job.booking_id)
@@ -161,7 +156,6 @@ async def apply_event(db, actor, job: Job, ev: JobEventIn) -> bool:
     return True
 
 
-# ---------------------------------------------------------------- farmer confirmation
 def _otp_hash(job_id, otp: str) -> str:
     return hmac.new(settings.jwt_secret.encode(), f"{job_id}:{otp}".encode(), hashlib.sha256).hexdigest()
 
@@ -199,7 +193,7 @@ async def _verify(db, actor, job: Job, b: Booking, method: ConfirmMethod, photo:
     await _booking_to(db, actor, b, B.verified)
     primary = job.primary_resource_id and await db.get(Resource, job.primary_resource_id)
     if primary and job.meter_end is not None:
-        primary.engine_hours = max(Decimal(primary.engine_hours or 0), Decimal(job.meter_end))  # MNT-01: hours come from verified readings
+        primary.engine_hours = max(Decimal(primary.engine_hours or 0), Decimal(job.meter_end))
     await emit(db, actor, "job.verified", "job", job.id, channels=(CH.jobs, CH.board), data={"booking_ref": b.ref, "state": job.state},
                after={"method": method.value})
     svc = await db.get(Service, b.service_id)
@@ -208,7 +202,6 @@ async def _verify(db, actor, job: Job, b: Booking, method: ConfirmMethod, photo:
 
 
 async def confirm_job(db, actor, job: Job, body: JobConfirmIn) -> AppError | None:
-    """Returns an error to raise AFTER the caller commits (so wrong-OTP counters and lockouts persist)."""
     if not await claim(db, body.client_key, "job_confirm", actor):
         return None
     if job.state != J.work_ended:
@@ -249,7 +242,6 @@ async def confirm_job(db, actor, job: Job, body: JobConfirmIn) -> AppError | Non
     return None
 
 
-# ---------------------------------------------------------------- disputes
 async def resolve_dispute(db, actor, d: Dispute, body) -> Dispute:
     from app.tools import service as tools
     if d.state == DisputeState.resolved:
@@ -299,7 +291,6 @@ async def approve_downtime(db, actor, d: Downtime, approve: bool, billable: bool
     return d
 
 
-# ---------------------------------------------------------------- read models
 def hours_of(job: Job) -> Decimal | None:
     return Decimal(job.meter_end) - Decimal(job.meter_start) if job.meter_end is not None and job.meter_start is not None else None
 
@@ -358,7 +349,7 @@ async def my_jobs(db, user, now: datetime | None = None) -> list[dict]:
         if d and d > today + timedelta(days=1):
             continue
         if d and d < today and job.state == J.assigned:
-            continue  # stale, never started
+            continue
         out.append(await op_job_out(db, job))
     return out
 
@@ -370,7 +361,6 @@ async def job_out(db, job: Job) -> dict:
     svc = await db.get(Service, b.service_id)
     evs = (await db.execute(select(JobEvidence).where(JobEvidence.job_id == job.id).order_by(JobEvidence.created_at))).scalars().all()
     dts = (await db.execute(select(Downtime).where(Downtime.job_id == job.id).order_by(Downtime.created_at))).scalars().all()
-    fuel = (await db.execute(select(FuelAllocation).where(FuelAllocation.job_id == job.id))).scalars().all()
     tl = (await db.execute(select(AuditEvent).where(AuditEvent.entity_id == job.id, AuditEvent.entity == "job")
                            .order_by(AuditEvent.created_at))).scalars().all()
     users = {u.id: u.name for u in (await db.execute(select(StaffUser).where(StaffUser.id.in_({e.actor_id for e in tl if e.actor_id})))).scalars()} if tl else {}
@@ -394,99 +384,9 @@ async def job_out(db, job: Job) -> dict:
                           "gps": e.gps, "created_at": e.created_at} for e in evs],
             "downtime": [{"id": d.id, "job_id": d.job_id, "reason": d.reason, "minutes": d.minutes, "billable": d.billable,
                           "approved_by": d.approved_by, "approved_at": d.approved_at, "note": d.note} for d in dts],
-            "fuel": [{"fuel_entry_id": a.fuel_entry_id, "job_id": a.job_id, "share": a.share, "amount_paise": a.amount_paise} for a in fuel],
             "timeline": [{"at": e.created_at, "action": e.action, "actor_name": users.get(e.actor_id),
                           "detail": ", ".join(f"{k} {v}" for k, v in (e.after or {}).items() if k != "client_key")[:120] or None} for e in tl],
             "invoice_id": inv}
-
-
-# ---------------------------------------------------------------- fuel
-def _split(total: int, weights: list[Decimal]) -> list[int]:
-    """Largest-remainder split: parts sum to `total` exactly."""
-    W = sum(weights)
-    raw = [Decimal(total) * w / W for w in weights]
-    parts = [int(x.to_integral_value(ROUND_FLOOR)) for x in raw]
-    order = sorted(range(len(raw)), key=lambda i: raw[i] - parts[i], reverse=True)
-    for i in order[: total - sum(parts)]:
-        parts[i] += 1
-    return parts
-
-
-async def _lph_series(db, resource_id, upto: datetime | None = None, n: int = 6) -> list[tuple[FuelEntry, Decimal | None]]:
-    q = select(FuelEntry).where(FuelEntry.resource_id == resource_id).order_by(FuelEntry.filled_at, FuelEntry.created_at)
-    if upto:
-        q = q.where(FuelEntry.filled_at <= upto)
-    rows = list((await db.execute(q)).scalars().all())[-n:]
-    out, prev = [], None
-    for r in rows:
-        lph = None
-        if prev and prev.meter is not None and r.meter is not None and r.meter > prev.meter:
-            lph = (Decimal(r.litres) / (Decimal(r.meter) - Decimal(prev.meter))).quantize(Decimal("0.01"))
-        out.append((r, lph))
-        prev = r
-    return out
-
-
-async def log_fuel(db, actor, body) -> FuelEntry:
-    if not await claim(db, body.client_key, "fuel", actor):
-        return (await db.execute(select(FuelEntry).where(FuelEntry.client_key == body.client_key))).scalar_one()
-    res = await db.get(Resource, body.resource_id)
-    if not res:
-        raise not_found("Machine")
-    if actor.role == Role.operator:
-        mine = (await db.execute(select(Job.id).where(Job.operator_id == actor.resource_id, Job.primary_resource_id == res.id).limit(1))).first()
-        if not mine:
-            raise AppError(ErrorCode.FORBIDDEN, "You can log diesel only for a machine on one of your jobs.")
-    await media.require(body.receipt_media_key, MP.receipt)
-    total = int((Decimal(body.litres) * body.price_per_litre_paise).to_integral_value(ROUND_HALF_UP))
-    prev = (await db.execute(select(FuelEntry).where(FuelEntry.resource_id == res.id, FuelEntry.filled_at < body.filled_at)
-                             .order_by(FuelEntry.filled_at.desc()).limit(1))).scalar_one_or_none()
-    e = FuelEntry(resource_id=res.id, operator_id=actor.resource_id if actor.role == Role.operator else None, job_id=body.job_id,
-                  litres=body.litres, price_paise=body.price_per_litre_paise, total_paise=total, meter=body.meter,
-                  receipt_key=body.receipt_media_key, filled_at=body.filled_at, client_key=body.client_key)
-    db.add(e)
-    await db.flush()
-    # unusual consumption: litres per engine hour vs the machine's rolling average
-    series = await _lph_series(db, res.id, body.filled_at)
-    this = next((v for r, v in series if r.id == e.id), None)
-    hist = [v for r, v in series if r.id != e.id and v is not None]
-    if this is not None and hist:
-        avg = sum(hist) / len(hist)
-        e.unusual = this > avg * (1 + Decimal(str(settings.fuel_unusual_pct)) / 100)
-    # allocation: explicit job, else jobs of this machine finished since the previous fill (each job once)
-    jobs: list[Job]
-    if body.job_id:
-        jobs = [await db.get(Job, body.job_id)]
-    else:
-        q = select(Job).where(Job.primary_resource_id == res.id, Job.ended_at.is_not(None), Job.ended_at <= body.filled_at,
-                              ~Job.id.in_(select(FuelAllocation.job_id)))
-        if prev:
-            q = q.where(Job.ended_at > prev.filled_at)
-        jobs = list((await db.execute(q.order_by(Job.ended_at))).scalars().all())
-    weights = []
-    for j in jobs:
-        h = hours_of(j) or (Decimal(str((j.ended_at - j.started_at).total_seconds() / 3600)) if j.started_at and j.ended_at else Decimal(0))
-        weights.append(h)
-    if jobs and sum(weights) > 0:
-        for j, share, amt in zip(jobs, [w / sum(weights) for w in weights], _split(total, weights)):
-            db.add(FuelAllocation(fuel_entry_id=e.id, job_id=j.id, share=share.quantize(Decimal("0.000001")), amount_paise=amt))
-    await db.flush()
-    await emit(db, actor, "fuel.logged", "fuel_entry", e.id, channels=(CH.fleet,), data={"code": res.code, "unusual": e.unusual},
-               after={"litres": str(e.litres), "total_paise": total})
-    return e
-
-
-async def fuel_out(db, e: FuelEntry) -> dict:
-    res = await db.get(Resource, e.resource_id)
-    allocs = (await db.execute(select(FuelAllocation).where(FuelAllocation.fuel_entry_id == e.id))).scalars().all()
-    series = await _lph_series(db, e.resource_id, e.filled_at, 6)
-    this = next((v for r, v in series if r.id == e.id), None)
-    hist = [v for r, v in series if r.id != e.id and v is not None]
-    return {"id": e.id, "resource": rref(res), "litres": e.litres, "price_per_litre_paise": e.price_paise, "total_paise": e.total_paise,
-            "meter": e.meter, "filled_at": e.filled_at, "unusual": e.unusual, "litres_per_hour": this,
-            "rolling_avg_lph": (sum(hist) / len(hist)).quantize(Decimal("0.01")) if hist else None,
-            "allocations": [{"fuel_entry_id": a.fuel_entry_id, "job_id": a.job_id, "share": a.share, "amount_paise": a.amount_paise} for a in allocs],
-            "receipt_url": storage.get_url(e.receipt_key)}
 
 
 __all__ = ["allowed", "IST"]

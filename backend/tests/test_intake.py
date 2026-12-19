@@ -1,4 +1,3 @@
-"""AT-01..AT-05, AT-26, AT-27 (+ outbox retry and inbox ordering)."""
 import hashlib
 import hmac
 import json
@@ -79,13 +78,13 @@ async def test_at01_hindi_voice_note_becomes_request(owner_db, client, _env):
     FakeWhatsApp.media["m1"] = ("Rampur se bol raha hoon, 12 bigha soybean, kal seed drill chahiye.".encode(), "audio/ogg")
     r = await post_wa(client, envelope())
     assert r.status_code == 200 and r.json()["status"] == "accepted"
-    assert await count(db, "request") == 0  # webhook only stores + enqueues
+    assert await count(db, "request") == 0
     await drain()
     rid = await only_request(db)
     body = (await client.get(f"/api/v1/requests/{rid}", headers=fx.auth(mgr))).json()
     assert body["village"]["name"] == "Rampur" and body["crop"] == "soybean" and body["service_code"] == "seed_drill"
     assert body["area_value"] == "12.000" and body["area_unit"] == "bigha"
-    assert body["land_factor"] == "0.6250" and body["acres"] == "7.500"  # backend conversion, Indore factor
+    assert body["land_factor"] == "0.6250" and body["acres"] == "7.500"
     assert body["preferred_from"] == (ist_today() + timedelta(days=1)).isoformat()
     assert body["state"] == "ready" and body["needs_review"] is False
     assert {"village", "area_value", "area_unit", "service", "preferred_date", "crop"} <= set(body["confidence"])
@@ -139,10 +138,10 @@ async def test_at04_returning_farmer_matched_and_field_suggested(owner_db, clien
     rid = await only_request(db)
     body = (await client.get(f"/api/v1/requests/{rid}", headers=fx.auth(mgr))).json()
     assert body["farmer"]["id"] == str(f.id) and await count(db, "farmer") == 1
-    assert body["field_id"] is None  # suggested, never silently applied
+    assert body["field_id"] is None
     assert [x["id"] for x in body["suggested_fields"]] == [str(field.id)]
-    assert body["village"]["name"] == "Rampur"  # farmer's village is not re-asked
-    assert len(FakeWhatsApp.sent) == 1  # acknowledgement only, no clarification question
+    assert body["village"]["name"] == "Rampur"
+    assert len(FakeWhatsApp.sent) == 1
 
 
 async def test_at05_group_request_for_20_families(owner_db, client):
@@ -161,7 +160,7 @@ async def test_at05_group_request_for_20_families(owner_db, client):
     rows = (await db.execute(text("SELECT parent_request_id, group_id, farmer_id, received_at FROM request WHERE parent_request_id IS NOT NULL"))).all()
     assert len(rows) == 20 and {x[0] for x in rows} == {uuid.UUID(parent["id"])} and len({x[2] for x in rows}) == 20
     assert {x[1] for x in rows} == {g.id}
-    assert await count(db, "queue_override") == 0 and all(x[3] >= utcnow() - timedelta(minutes=5) for x in rows)  # no queue jump
+    assert await count(db, "audit_event WHERE action = 'queue.overridden'") == 0 and all(x[3] >= utcnow() - timedelta(minutes=5) for x in rows)
     svc = (await db.execute(select(Service).where(Service.code == "seed_drill"))).scalar_one()
     from app.scheduling.service import build_quote
     q = await build_quote(db, svc, 1.25, ist_today() + timedelta(days=3), g.id)
@@ -206,7 +205,7 @@ async def test_at27_invalid_llm_output_flagged_nothing_guessed(owner_db, client,
     assert body["service_code"] is None and body["acres"] is None and body["preferred_from"] is None
     assert "service_code" in body["missing_fields"]
     assert invalid in (await db.execute(text("SELECT extracted->'invalid' FROM request"))).scalar()
-    assert body["transcript"]  # staff can still read what was said
+    assert body["transcript"]
 
 
 async def test_outbox_retries_then_raises_staff_task(owner_db, client):

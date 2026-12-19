@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     public_link_secret: str = "dev-public-links"
     public_base_url: str = "http://localhost:8000"
+    public_web_url: str = ""  # when set, public links point at the web app (/p/...) instead of the raw API
 
     minio_endpoint: str = "minio:9000"
     minio_public_endpoint: str = "localhost:9100"
@@ -24,10 +25,10 @@ class Settings(BaseSettings):
     minio_bucket: str = "dharti-media"
     minio_secure: bool = False
 
-    ai_mode: str = "fake"  # fake | live
-    stt_provider: str = "sarvam"  # sarvam | whisper | gemini
-    llm_provider: str = "anthropic"  # anthropic | openai
-    llm_model: str = ""  # blank = provider default
+    ai_mode: str = "fake"
+    stt_provider: str = "sarvam"
+    llm_provider: str = "anthropic"
+    llm_model: str = ""
     sarvam_api_key: str = ""
     openai_api_key: str = ""
     anthropic_api_key: str = ""
@@ -37,16 +38,14 @@ class Settings(BaseSettings):
     whatsapp_graph_url: str = "https://graph.facebook.com/v21.0"
     confidence_threshold: float = 0.75
 
-    # ---- security limits
     lockout_max_fails: int = 5
     lockout_minutes: int = 15
     otp_ttl_minutes: int = 10
-    voice_note_limit: int = 5  # per sender
+    voice_note_limit: int = 5
     voice_note_window_minutes: int = 10
     max_image_bytes: int = 5_000_000
     max_audio_bytes: int = 10_000_000
     max_doc_bytes: int = 10_000_000
-    fuel_unusual_pct: float = 30.0
     whatsapp_verify_token: str = "dharti-verify"
     whatsapp_app_secret: str = ""
     telephony_webhook_secret: str = "dharti-telephony"

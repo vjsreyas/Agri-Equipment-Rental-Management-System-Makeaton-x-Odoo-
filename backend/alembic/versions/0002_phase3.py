@@ -1,8 +1,4 @@
-"""phase 3: lockout columns, OTP lock, weather hold affected list
-
-Revision ID: 0002
-Revises: 0001
-"""
+'phase 3: lockout columns, OTP lock, weather hold affected list\n\nRevision ID: 0002\nRevises: 0001\n'
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql

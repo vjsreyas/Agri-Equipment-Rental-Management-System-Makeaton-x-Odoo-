@@ -1,4 +1,3 @@
-"""Contract, idempotency, insert-only, auth."""
 from typing import get_args
 
 from fastapi.routing import APIRoute
@@ -54,7 +53,7 @@ async def test_idempotent_request_creation(owner_db, client):
     b = await client.post("/api/v1/requests", headers=h, json=body)
     assert a.status_code == b.status_code == 201 and a.json()["id"] == b.json()["id"]
     assert b.headers.get("idempotent-replayed") == "true"
-    assert a.json()["acres"] == "7.500" and a.json()["land_factor"] == "0.6250"  # 12 bigha × Indore factor
+    assert a.json()["acres"] == "7.500" and a.json()["land_factor"] == "0.6250"
     n = (await db.execute(text("SELECT count(*) FROM request"))).scalar()
     assert n == 1
     other = await client.post("/api/v1/requests", headers=h, json={**body, "phone": "+919826088888"})
@@ -66,13 +65,44 @@ async def test_insert_only_tables(owner_db, client):
     db = owner_db
     await db.execute(text("INSERT INTO audit_event (entity, action) VALUES ('x', 'y')"))
     await db.commit()
-    async with SessionLocal() as app_db:  # runtime role
+    async with SessionLocal() as app_db:
         for stmt in ("UPDATE audit_event SET action = 'z'", "DELETE FROM audit_event", "DELETE FROM ledger_entry"):
             try:
                 await app_db.execute(text(stmt))
                 raise AssertionError(f"{stmt} should fail")
             except DBAPIError:
                 await app_db.rollback()
+
+
+async def test_area_is_derived_at_saved_precision_and_keeps_inherited_field_version(owner_db, client):
+    db = owner_db
+    mgr = await fx.user(db)
+    village = await fx.village(db)
+    await db.commit()
+    headers = fx.auth(mgr)
+    farmer = await client.post("/api/v1/farmers", headers=headers, json={
+        "name": "Test farmer", "phone": "+919826055555", "village_id": str(village.id),
+    })
+    assert farmer.status_code == 201
+    farmer_id = farmer.json()["id"]
+    field = await client.post(f"/api/v1/farmers/{farmer_id}/fields", headers=headers, json={
+        "village_id": str(village.id), "raw_area": "1.0005", "raw_unit": "bigha",
+    })
+    assert field.status_code == 201 and field.json()["acres"] == "0.625"
+    request_body = {"farmer_id": farmer_id, "phone": "+919826055555", "service_code": "seed_drill"}
+    inherited = await client.post("/api/v1/requests", headers=headers, json={
+        **request_body, "field_id": field.json()["id"],
+    })
+    assert inherited.status_code == 201 and inherited.json()["acres"] == "0.625"
+    explicit = await client.post("/api/v1/requests", headers=headers, json={
+        **request_body, "area_value": "1.0005", "area_unit": "bigha",
+    })
+    assert explicit.status_code == 201 and explicit.json()["acres"] == "0.625"
+    amended = await client.patch(f"/api/v1/fields/{field.json()['id']}", headers=headers, json={"raw_area": "4"})
+    assert amended.status_code == 200 and amended.json()["acres"] == "2.500"
+    for request in (inherited, explicit):
+        reloaded = await client.get(f"/api/v1/requests/{request.json()['id']}", headers=headers)
+        assert reloaded.status_code == 200 and reloaded.json()["acres"] == "0.625"
 
 
 async def test_auth_flow_and_me(owner_db, client):

@@ -1,4 +1,3 @@
-"""Signed public links (bill, queue) – no login, HMAC token."""
 import base64
 import hashlib
 import hmac
@@ -31,4 +30,6 @@ def verify(token: str) -> dict:
 
 
 def public_url(path: str, payload: dict) -> str:
+    if settings.public_web_url:
+        return f"{settings.public_web_url.rstrip('/')}/p/{path}/{sign(payload)}"
     return f"{settings.public_base_url}/api/v1/p/{path}/{sign(payload)}"

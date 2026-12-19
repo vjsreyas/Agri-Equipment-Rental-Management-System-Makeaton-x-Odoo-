@@ -1,4 +1,3 @@
-"""Import every model so metadata is complete (Alembic, tests)."""
 from app.audit.models import *  # noqa: F401,F403
 from app.auth.models import *  # noqa: F401,F403
 from app.billing.models import *  # noqa: F401,F403

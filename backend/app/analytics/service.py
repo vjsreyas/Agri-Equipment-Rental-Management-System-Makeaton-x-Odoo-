@@ -1,7 +1,3 @@
-"""Owner analytics. Definitions follow PRD AN-01 so the numbers never mislead:
-earned = posted invoice lines (no deposits, no voided invoices); collected = payments not reversed;
-running cost = diesel + operator wages + maintenance + approved expenses (EMIs are shown separately);
-utilisation = hours worked / (shift hours x open days - maintenance blocks), denominator always shown."""
 import calendar
 import csv
 import io
@@ -92,7 +88,6 @@ def emis_in_range(loan, r: Rng) -> int:
     return n * loan.emi_paise
 
 
-# ---------------------------------------------------------------- fleet
 async def fleet(db, r: Rng) -> dict:
     from app.billing.models import LoanEmi
     conf = await cfg.get_all(db)
@@ -108,8 +103,6 @@ async def fleet(db, r: Rng) -> dict:
     rev = await by_res("""SELECT il.resource_id, SUM(il.amount_paise)::bigint FROM invoice_line il JOIN invoice i ON i.id = il.invoice_id
         JOIN farmer f ON f.id = i.farmer_id WHERE i.state = 'posted' AND i.issued_at >= :a AND i.issued_at < :b
         AND il.resource_id IS NOT NULL AND (CAST(:v AS uuid) IS NULL OR f.village_id = :v) GROUP BY 1""")
-    diesel = await by_res("SELECT resource_id, SUM(total_paise)::bigint FROM fuel_entry WHERE filled_at >= :a AND filled_at < :b GROUP BY 1")
-    litres = await by_res("SELECT resource_id, SUM(litres) FROM fuel_entry WHERE filled_at >= :a AND filled_at < :b GROUP BY 1")
     wages = await by_res("""SELECT j.primary_resource_id, SUM(ROUND(EXTRACT(EPOCH FROM (j.ended_at - j.started_at)) / 3600.0 * w.per_hour_paise))::bigint
         FROM job j JOIN wage_rule w ON w.operator_id = j.operator_id WHERE j.started_at >= :a AND j.started_at < :b
         AND j.ended_at IS NOT NULL AND j.primary_resource_id IS NOT NULL GROUP BY 1""")
@@ -127,24 +120,24 @@ async def fleet(db, r: Rng) -> dict:
     days, sh = open_days(r, conf), shift_hours(conf)
     items = []
     for m in machines:
-        d_, w_, mt_, o_ = (int(diesel.get(m.id) or 0), int(wages.get(m.id) or 0), int(maint.get(m.id) or 0), int(other.get(m.id) or 0))
+        wage_cost = int(wages.get(m.id) or 0)
+        maintenance_cost = int(maint.get(m.id) or 0)
+        other_cost = int(other.get(m.id) or 0)
         revenue = int(rev.get(m.id) or 0)
-        cost = d_ + w_ + mt_ + o_
+        cost = wage_cost + maintenance_cost + other_cost
         hw = Decimal(str(worked.get(m.id) or 0)).quantize(Decimal("0.1"))
         avail = (sh * days - Decimal(str(blocked.get(m.id) or 0))).quantize(Decimal("0.1"))
         items.append({
             "resource": finance.rref(m), "revenue_paise": revenue, "running_cost_paise": cost,
-            "cost_breakdown": {"diesel_paise": d_, "wages_paise": w_, "maintenance_paise": mt_, "other_paise": o_},
+            "cost_breakdown": {"wages_paise": wage_cost, "maintenance_paise": maintenance_cost, "other_paise": other_cost},
             "contribution_paise": revenue - cost, "hours_working": hw, "hours_available": max(avail, Decimal(0)),
             "utilisation_pct": round(float(hw / avail * 100), 1) if avail > 0 else 0.0,
             "utilisation_denominator": f"shift hours ({sh:.0f} h/day x {days} open days) minus maintenance blocks",
             "idle_days": max(days - int(jobdays.get(m.id) or 0), 0), "service_status": band(m.engine_hours, plans.get(m.id), ist_today())["status"],
-            "diesel_l_per_hour": (Decimal(str(litres.get(m.id))) / hw).quantize(Decimal("0.01")) if litres.get(m.id) and hw > 0 else None,
             "emi_paise": sum(emis_in_range(x, r) for x in loans if x.resource_id == m.id)})
     return {"range_from": r.lo, "range_to": r.hi, "items": items}
 
 
-# ---------------------------------------------------------------- collections
 async def collections(db, r: Rng) -> dict:
     p = r.params
     earned = (await db.execute(text("""SELECT COALESCE(SUM(il.amount_paise), 0)::bigint FROM invoice_line il JOIN invoice i ON i.id = il.invoice_id
@@ -178,7 +171,6 @@ async def collections(db, r: Rng) -> dict:
             "by_village": [{"village": {"id": i, "name": n, "name_hi": h}, "outstanding_paise": o, "farmers_with_dues": c} for i, n, h, o, c in rows]}
 
 
-# ---------------------------------------------------------------- season
 async def season(db, r: Rng) -> dict:
     from app.billing.models import LoanEmi, SubsidyClaim
     p = r.params
@@ -202,7 +194,6 @@ async def season(db, r: Rng) -> dict:
             "emis": [await finance.loan_out(db, x) for x in loans], "subsidies": [await finance.subsidy_out(db, c) for c in subs]}
 
 
-# ---------------------------------------------------------------- today
 async def today_view(db) -> dict:
     t = ist_today()
     a, b = ist_at(t, "00:00"), ist_at(t + timedelta(days=1), "00:00")
@@ -258,7 +249,6 @@ async def home(db) -> dict:
             "actions": acts[:50]}
 
 
-# ---------------------------------------------------------------- CSV
 def to_csv(rows: list[list]) -> str:
     buf = io.StringIO()
     csv.writer(buf).writerows(rows)
@@ -268,9 +258,9 @@ def to_csv(rows: list[list]) -> str:
 async def export(db, view: ExportView, r: Rng) -> str:
     if view == ExportView.fleet:
         f = await fleet(db, r)
-        return to_csv([["machine", "revenue_paise", "diesel_paise", "wages_paise", "maintenance_paise", "other_paise", "running_cost_paise",
+        return to_csv([["machine", "revenue_paise", "wages_paise", "maintenance_paise", "other_paise", "running_cost_paise",
                         "contribution_paise", "hours_working", "hours_available", "utilisation_pct", "emi_paise"]] +
-                      [[i["resource"]["code"], i["revenue_paise"], i["cost_breakdown"]["diesel_paise"], i["cost_breakdown"]["wages_paise"],
+                      [[i["resource"]["code"], i["revenue_paise"], i["cost_breakdown"]["wages_paise"],
                         i["cost_breakdown"]["maintenance_paise"], i["cost_breakdown"]["other_paise"], i["running_cost_paise"],
                         i["contribution_paise"], i["hours_working"], i["hours_available"], i["utilisation_pct"], i["emi_paise"]] for i in f["items"]])
     if view == ExportView.collections:

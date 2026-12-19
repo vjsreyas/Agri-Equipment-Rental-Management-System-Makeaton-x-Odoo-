@@ -194,7 +194,7 @@ class WebhookAck(Schema):
 
 
 class WhatsAppWebhookIn(Schema):
-    """Meta WhatsApp Cloud API webhook envelope (only the parts we read; extra keys allowed)."""
+    'Meta WhatsApp Cloud API webhook envelope (only the parts we read; extra keys allowed).'
     model_config = ex({"object": "whatsapp_business_account", "entry": [{"id": "1", "changes": [{"field": "messages", "value": {
         "messaging_product": "whatsapp", "messages": [{"from": "919826012345", "id": "wamid.HBgM", "timestamp": "1797658775",
                                                        "type": "audio", "audio": {"id": "media123", "mime_type": "audio/ogg"}}]}}]}]})

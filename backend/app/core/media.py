@@ -1,5 +1,3 @@
-"""Upload limits. A presigned PUT cannot cap size, so limits are checked twice:
-when the URL is issued (declared type/size) and when a media_key is attached to a record (real object)."""
 from app.core import storage
 from app.core.config import settings
 from app.core.enums import ErrorCode, MediaPurpose
@@ -10,7 +8,7 @@ AUDIO = {"audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav", "audio/webm"}
 DOCS = IMAGES | {"application/pdf"}
 RULES: dict[MediaPurpose, tuple[set[str], str]] = {
     MediaPurpose.meter_photo: (IMAGES, "max_image_bytes"), MediaPurpose.field_photo: (IMAGES, "max_image_bytes"),
-    MediaPurpose.farmer_photo: (IMAGES, "max_image_bytes"), MediaPurpose.receipt: (IMAGES, "max_image_bytes"),
+    MediaPurpose.farmer_photo: (IMAGES, "max_image_bytes"),
     MediaPurpose.tool_condition: (IMAGES, "max_image_bytes"), MediaPurpose.breakdown: (IMAGES, "max_image_bytes"),
     MediaPurpose.subsidy_doc: (DOCS, "max_doc_bytes"), MediaPurpose.voice_note: (AUDIO, "max_audio_bytes"),
 }
@@ -26,8 +24,6 @@ def validate_declared(purpose: MediaPurpose, content_type: str, size: int | None
 
 
 async def require(key: str | None, *purposes: MediaPurpose) -> str | None:
-    """Check a media_key that a client sends: known prefix, object exists, type and size within limits.
-    Offending objects are deleted so they cannot be fetched later."""
     if not key:
         return None
     prefix = key.split("/", 1)[0]

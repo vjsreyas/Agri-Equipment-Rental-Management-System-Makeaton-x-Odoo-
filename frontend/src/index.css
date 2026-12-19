@@ -1,0 +1,126 @@
+@import "tailwindcss";
+@import "@fontsource/plus-jakarta-sans/400.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/noto-sans-devanagari/400.css";
+@import "@fontsource/noto-sans-devanagari/500.css";
+@import "@fontsource/noto-sans-devanagari/600.css";
+@import "@fontsource/noto-sans-devanagari/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-devanagari: "Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif;
+
+  --color-forest-950: #0E291E;
+  --color-forest-900: #163F2E;
+  --color-forest-800: #1B4D38;
+  --color-forest-700: #226046;
+  --color-forest-600: #2E7D5B;
+  --color-canvas: #F7F9F6;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F1F4F0;
+  --color-line: #E2E7E1;
+  --color-line-strong: #CBD4CA;
+  --color-ink: #141E19;
+  --color-ink-muted: #4E5D55;
+  --color-ink-subtle: #718077;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.sidebar-active-notch {
+  position: relative;
+  background-color: #F7F9F6;
+  color: #163F2E;
+  border-top-left-radius: 9999px;
+  border-bottom-left-radius: 9999px;
+}
+
+.sidebar-active-notch::before,
+.sidebar-active-notch::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.sidebar-active-notch::before {
+  top: -14px;
+  background: radial-gradient(circle at 0 0, transparent 14px, #F7F9F6 14.5px);
+}
+
+.sidebar-active-notch::after {
+  bottom: -14px;
+  background: radial-gradient(circle at 0 100%, transparent 14px, #F7F9F6 14.5px);
+}
+
+.hatch-amber {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #FEF3C7,
+    #FEF3C7 4px,
+    #FCD34D 4px,
+    #FCD34D 8px
+  );
+}
+
+.hatch-amber-bar {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #F59E0B,
+    #F59E0B 4px,
+    #FCD34D 4px,
+    #FCD34D 8px
+  );
+}
+
+.hatch-red {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #FEE2E2,
+    #FEE2E2 5px,
+    #FECACA 5px,
+    #FECACA 10px
+  );
+}
+
+.hatch-slate {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #F1F5F3,
+    #F1F5F3 5px,
+    #E2E8E5 5px,
+    #E2E8E5 10px
+  );
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: #CBD4CA;
+  border-radius: 999px;
+}

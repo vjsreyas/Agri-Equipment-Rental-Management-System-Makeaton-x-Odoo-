@@ -29,14 +29,14 @@ def missing(r: Request) -> list[str]:
 
 
 async def recompute_area(db, r: Request) -> None:
-    """acres from district_land_unit only."""
+    r.acres_override = r.land_factor = None
     if r.field_id and r.area_value is None:
         f = await db.get(Field, r.field_id)
-        r.acres, r.land_factor, r.village_id = f.acres, f.district_factor, r.village_id or f.village_id
+        r.acres_override, r.land_factor, r.village_id = f.acres, f.district_factor, r.village_id or f.village_id
         return
     if r.area_value is not None and r.area_unit is not None and r.village_id:
         v = await db.get(Village, r.village_id)
-        r.land_factor, r.acres = await farmers.to_acres(db, v.district, r.area_unit, r.area_value)
+        r.land_factor = await farmers.factor(db, v.district, r.area_unit)
 
 
 async def find_or_create_farmer(db, phone: str, name: str | None, village_id) -> Farmer:
@@ -49,7 +49,6 @@ async def find_or_create_farmer(db, phone: str, name: str | None, village_id) ->
 
 
 async def create_manual(db, actor, body) -> Request:
-    """Staff walk-in / phone entry: inbound_event first, then the structured request (INT-01)."""
     now = utcnow()
     ev = InboundEvent(source=body.source, provider_msg_id=f"manual-{uuid.uuid4()}", phone=body.phone,
                       payload=body.model_dump(mode="json"), received_at=now, status=InboundStatus.linked)
@@ -118,7 +117,6 @@ async def request_out(db, r: Request) -> dict:
 
 
 
-# ---------------------------------------------------------------- inbound events (webhook side: store + enqueue only)
 def norm_phone(p: str) -> str:
     digits = "".join(c for c in p if c.isdigit())
     return "+" + digits
@@ -127,7 +125,6 @@ def norm_phone(p: str) -> str:
 async def store_event(db, source: InboundSource, provider_msg_id: str, phone: str | None, payload: dict,
                       received_at: datetime, status: InboundStatus = InboundStatus.received,
                       error: str | None = None) -> tuple[uuid.UUID, bool]:
-    """Insert once per (source, provider_msg_id). Returns (event_id, created). Retried webhooks return created=False."""
     row = (await db.execute(insert(InboundEvent).values(
         source=source, provider_msg_id=provider_msg_id, phone=phone, payload=payload, received_at=received_at, status=status, error=error,
     ).on_conflict_do_nothing(index_elements=["source", "provider_msg_id"]).returning(InboundEvent.id))).scalar_one_or_none()
@@ -139,7 +136,6 @@ async def store_event(db, source: InboundSource, provider_msg_id: str, phone: st
 
 
 async def voice_throttled(db, phone: str) -> bool:
-    """Per-sender cap on voice notes (STT and LLM cost + abuse). Over the cap the event is kept as Unhandled, not processed."""
     since = utcnow() - timedelta(minutes=settings.voice_note_window_minutes)
     n = (await db.execute(select(func.count()).select_from(InboundEvent).where(
         InboundEvent.phone == phone, InboundEvent.source == InboundSource.whatsapp_voice, InboundEvent.received_at > since,
@@ -148,7 +144,6 @@ async def voice_throttled(db, phone: str) -> bool:
 
 
 async def ingest_whatsapp(db, envelope: dict) -> tuple[str, uuid.UUID | None]:
-    """Store every message in the envelope and enqueue process_inbound. Returns ('accepted'|'duplicate', last event id)."""
     status, last = "duplicate", None
     for entry in envelope.get("entry", []):
         for change in entry.get("changes", []):
@@ -159,7 +154,7 @@ async def ingest_whatsapp(db, envelope: dict) -> tuple[str, uuid.UUID | None]:
                 elif kind == "text":
                     source = InboundSource.whatsapp_text
                 else:
-                    source = None  # image, location, ...: stored, shown as Unhandled, no processing
+                    source = None
                 try:
                     at = datetime.fromtimestamp(int(m["timestamp"]), tz=utcnow().tzinfo)
                 except (KeyError, ValueError, TypeError):
@@ -192,7 +187,6 @@ async def ingest_missed_call(db, provider_call_id: str, phone: str, called_at: d
     return ("accepted" if created else "duplicate"), eid
 
 
-# ---------------------------------------------------------------- worker side: process_inbound (INT-02)
 async def farmer_by_phone(db, phone: str) -> Farmer | None:
     return (await db.execute(select(Farmer).where(Farmer.phone == phone))).scalar_one_or_none()
 
@@ -213,7 +207,6 @@ async def process_missed_call(db, ev: InboundEvent) -> None:
 
 
 async def _transcript_of(db, ev: InboundEvent) -> tuple[str, str]:
-    """Returns (transcript, stt name). Voice: download -> MinIO -> (ffmpeg in live mode) -> STT."""
     if ev.source == InboundSource.whatsapp_text:
         return ((ev.payload.get("text") or {}).get("body") or "").strip(), "text"
     from app.core import storage
@@ -243,7 +236,6 @@ def _num(v) -> Decimal | None:
 
 
 async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) -> Request:
-    """Extraction -> validation -> farmer match -> request. The model only fills fields; the backend decides everything else."""
     from app.scheduling.models import Service
     today = ist_today()
     villages = (await db.execute(select(Village))).scalars().all()
@@ -267,7 +259,7 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
         if str(ex.service.value) in {str(c) for c in services}:
             service_code = ServiceCode(str(ex.service.value))
         else:
-            invalid.append("service_code")  # unknown service: never guessed
+            invalid.append("service_code")
     unit = None
     if ex.area_unit.value is not None:
         score("area_unit", ex.area_unit)
@@ -313,7 +305,7 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
     crop = str(ex.crop.value).lower() if ex.crop.value is not None else None
     score("crop", ex.crop)
 
-    farmer = await farmer_by_phone(db, ev.phone)  # saved fields are suggested by request_out, never applied here
+    farmer = await farmer_by_phone(db, ev.phone)
     name = str(ex.farmer_name.value) if ex.farmer_name.value else None
     village_id = village.id if village else (farmer.village_id if farmer else None)
     farmer = farmer or await find_or_create_farmer(db, ev.phone, name, village_id)
@@ -343,7 +335,7 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
 async def process_inbound(db, event_id: uuid.UUID) -> None:
     ev = (await db.execute(select(InboundEvent).where(InboundEvent.id == event_id).with_for_update())).scalar_one_or_none()
     if ev is None or ev.status != InboundStatus.received:
-        return  # already handled (retry or duplicate job)
+        return
     if ev.source == InboundSource.missed_call:
         return await process_missed_call(db, ev)
     transcript, stt_name = await _transcript_of(db, ev)
@@ -362,7 +354,6 @@ async def mark_event_failed(db, event_id: uuid.UUID, error: str) -> None:
         ev.status, ev.error = InboundStatus.failed, error[:500]
 
 
-# ---------------------------------------------------------------- staff actions (INT-05)
 STAFF_CONF_KEY = {"service_code": "service", "village_id": "village", "area_value": "area_value", "area_unit": "area_unit",
                   "preferred_from": "preferred_date", "crop": "crop"}
 
@@ -390,7 +381,7 @@ async def patch_request(db, actor, r: Request, changes: dict) -> Request:
     conf = dict(r.confidence or {})
     for k in changes:
         if k in STAFF_CONF_KEY:
-            conf[STAFF_CONF_KEY[k]] = 1.0  # staff-confirmed
+            conf[STAFF_CONF_KEY[k]] = 1.0
     ex = dict(r.extracted or {})
     ex["invalid"] = [x for x in ex.get("invalid", []) if x not in changes]
     r.confidence, r.extracted = conf, ex
@@ -461,7 +452,6 @@ def _urgent(pref, received: datetime) -> bool:
 
 async def inbox_page(db, *, village_id=None, service_code=None, source=None, state=None, urgent=None,
                      cursor: str | None = None, limit: int = 50) -> tuple[list[dict], str | None]:
-    """Requests + open callbacks + unhandled events, oldest receipt first (the queue never resets)."""
     from sqlalchemy import and_, or_
     from app.core.pagination import decode, encode
     now = utcnow()

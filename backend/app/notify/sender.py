@@ -1,4 +1,3 @@
-"""Outbox sender (PRD §11 send_outbox): pending -> sent, exponential backoff, max 5 attempts, then a staff callback task."""
 import logging
 from datetime import timedelta
 
@@ -18,11 +17,10 @@ BATCH = 20
 
 
 def backoff(attempts: int) -> timedelta:
-    return timedelta(seconds=min(2 ** attempts * 5, 900))  # 10 s, 20 s, 40 s, 80 s
+    return timedelta(seconds=min(2 ** attempts * 5, 900))
 
 
 async def send_one(db, wa) -> bool:
-    """Claim one due message, send, record the outcome, commit. False when nothing is due."""
     m = (await db.execute(select(OutboxMessage).where(OutboxMessage.state == OutboxState.pending, OutboxMessage.next_attempt_at <= utcnow())
                           .order_by(OutboxMessage.next_attempt_at, OutboxMessage.id).limit(1).with_for_update(skip_locked=True))).scalar_one_or_none()
     if m is None:

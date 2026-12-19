@@ -6,7 +6,6 @@ from app.core.db import Entity
 
 
 class AuditEvent(Entity):
-    """Insert-only (trigger + grants)."""
     __tablename__ = "audit_event"
     actor_id: Mapped[uuid.UUID | None]
     actor_role: Mapped[str | None]

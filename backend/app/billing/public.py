@@ -1,4 +1,3 @@
-"""Public Hindi bill (signed link, no login) + PDF (WeasyPrint with Devanagari fonts in the image)."""
 import html
 import uuid
 from decimal import Decimal

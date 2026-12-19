@@ -1,4 +1,3 @@
-"""All public enums. Values are the wire format (snake_case) and are exported in OpenAPI."""
 from enum import StrEnum
 
 
@@ -199,7 +198,6 @@ class DisputeState(StrEnum):
 class SyncDraftKind(StrEnum):
     event = "event"
     confirm = "confirm"
-    fuel = "fuel"
     breakdown = "breakdown"
 
 
@@ -325,7 +323,6 @@ class MediaPurpose(StrEnum):
     meter_photo = "meter_photo"
     field_photo = "field_photo"
     farmer_photo = "farmer_photo"
-    receipt = "receipt"
     tool_condition = "tool_condition"
     breakdown = "breakdown"
     subsidy_doc = "subsidy_doc"

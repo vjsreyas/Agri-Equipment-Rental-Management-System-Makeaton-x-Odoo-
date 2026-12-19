@@ -31,7 +31,6 @@ async def h_service_due_scan(db, payload: dict) -> None:
 
 
 async def f_process_inbound(db, payload: dict, error: str) -> None:
-    """Called once when a job exhausts its attempts: the event shows as Unhandled in the inbox."""
     await intake.mark_event_failed(db, uuid.UUID(payload["event_id"]), error)
 
 

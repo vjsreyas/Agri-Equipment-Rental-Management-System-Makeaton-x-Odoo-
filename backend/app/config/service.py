@@ -1,4 +1,3 @@
-"""Typed settings stored in `setting` (key -> JSONB). Defaults apply when a key is missing."""
 from typing import Any
 
 from sqlalchemy import select
