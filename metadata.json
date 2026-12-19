@@ -1,0 +1,6 @@
+{
+  "name": "Dharti Agri Rentals",
+  "description": "Fleet scheduling, fair waitlist queue, farmer CRM, job execution, tool escrow, maintenance, khata ledger, and owner analytics platform for agricultural machinery rental hubs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
