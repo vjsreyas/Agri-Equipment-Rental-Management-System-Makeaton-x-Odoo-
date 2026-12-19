@@ -1,6 +1,6 @@
 {
-  "name": "Dharti Agri Rentals",
-  "description": "Fleet scheduling, fair waitlist queue, farmer CRM, job execution, tool escrow, maintenance, khata ledger, and owner analytics platform for agricultural machinery rental hubs.",
+  "name": "Dharti Hub — Agri Rentals",
+  "description": "Operations hub for Dharti Agri Rentals in Indore: approvals, unified WhatsApp & voice intake, slot scheduling, fair waiting list, farmers CRM, live job tracking, fleet health, khata payments, and financial analytics.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

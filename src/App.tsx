@@ -1,194 +1,194 @@
-import { useCallback, useState } from 'react';
-import { Layout, type ScreenId } from './components/Layout';
-import { PublicBillModal } from './components/PublicModals';
-import { Button, Modal, ToastStack, type ToastMessage } from './components/ui';
-import { AnalyticsScreen } from './screens/AnalyticsScreen';
-import { BoardScreen } from './screens/BoardScreen';
-import { FarmersScreen } from './screens/FarmersScreen';
-import { FleetScreen } from './screens/FleetScreen';
-import { InboxScreen } from './screens/InboxScreen';
-import { JobsScreen } from './screens/JobsScreen';
-import { KhataScreen } from './screens/KhataScreen';
-import { OperatorPwaScreen } from './screens/OperatorPwaScreen';
-import { QueueScreen } from './screens/QueueScreen';
-import { TodayScreen } from './screens/TodayScreen';
+import { useState, useEffect, useCallback } from 'react';
+import { api, getAccessToken } from './lib/api.ts';
+import { Sidebar } from './components/Sidebar.tsx';
+import { CommandPalette } from './components/CommandPalette.tsx';
+import { ToastContainer, type ToastItem } from './components/Toast.tsx';
+import { TodayPage } from './pages/TodayPage.tsx';
+import { InboxPage } from './pages/InboxPage.tsx';
+import { SchedulePage } from './pages/SchedulePage.tsx';
+import { QueuePage } from './pages/QueuePage.tsx';
+import { FarmersPage } from './pages/FarmersPage.tsx';
+import { JobsPage } from './pages/JobsPage.tsx';
+import { FleetPage } from './pages/FleetPage.tsx';
+import { KhataPage } from './pages/KhataPage.tsx';
+import { AnalyticsPage } from './pages/AnalyticsPage.tsx';
+import { SettingsPage } from './pages/SettingsPage.tsx';
+import type { AuthUser, RouteId, TodayResponse, UserRole } from './types/api.ts';
 
-const FARMER_OPTIONS = [
-  { id: 'ramu', label: 'Ramu Kumar (Rampur) — Due ₹9,700' },
-  { id: 'devi', label: 'Devi Prasad (Sanwer) — Due ₹12,400' },
-  { id: 'shivraj', label: 'Shivraj Singh (Kampel) — Due ₹6,300' },
-  { id: 'jagdish', label: 'Jagdish Patel (Sanwer) — Due ₹5,000' },
-];
+const DEFAULT_USER: AuthUser = {
+  id: 'usr-manager',
+  name: 'VJ (Manager)',
+  initials: 'VJ',
+  role: 'manager',
+  email: 'manager@dharti.local',
+  permissions: ['today:read', 'inbox:write', 'board:write', 'queue:override', 'farmers:write', 'jobs:write', 'fleet:write', 'khata:write', 'analytics:read', 'settings:write'],
+};
+
+const EMPTY_TODAY: TodayResponse = {
+  date_ist: 'Saturday, 19 Dec 2026',
+  decisions: [],
+  counts: { inbox_new: 7, fleet_attention: 2, emergency: 2, vehicles: 2, employee: 3 },
+  surge_enabled: false,
+  surge_note: null,
+};
+
+const ROLE_CREDENTIALS: Record<UserRole, { email?: string; password?: string; phone?: string; pin?: string }> = {
+  manager: { email: 'manager@dharti.local', password: 'manager123' },
+  owner: { email: 'owner@dharti.local', password: 'owner123' },
+  mechanic: { email: 'mechanic@dharti.local', password: 'mechanic123' },
+  operator: { phone: '+919000000104', pin: '1234' },
+};
 
 export default function App() {
-  const [screen, setScreen] = useState<ScreenId>('today');
-  const [surgeEnabled, setSurgeEnabled] = useState(true);
-  const [billOpen, setBillOpen] = useState(false);
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [route, setRoute] = useState<RouteId>('today');
+  const [user, setUser] = useState<AuthUser>(DEFAULT_USER);
+  const [today, setToday] = useState<TodayResponse>(EMPTY_TODAY);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  // Lightweight Record Payment modal for buttons on Farmers, Khata & Analytics
-  const [payOpen, setPayOpen] = useState(false);
-  const [payFarmer, setPayFarmer] = useState('ramu');
-  const [payAmount, setPayAmount] = useState('3000');
-  const [payMethod, setPayMethod] = useState<'upi' | 'cash'>('upi');
-  const [payRef, setPayRef] = useState('');
-  const [payNote, setPayNote] = useState('');
+  const addToast = useCallback(
+    (message: string, tone: ToastItem['tone'] = 'info') => {
+      const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3600);
+    },
+    []
+  );
 
-  const addToast = useCallback((text: string, tone: 'success' | 'error' | 'info' = 'info') => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev.slice(-3), { id, tone, text }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const handleToggleSurge = () => {
-    setSurgeEnabled((prev) => {
-      const next = !prev;
-      addToast(`Sowing Surge turned ${next ? 'ON' : 'OFF'}.`, next ? 'info' : 'success');
-      return next;
-    });
+  const refreshToday = useCallback(async () => {
+    try {
+      const data = await api.getToday();
+      setToday(data);
+    } catch {
+      // keep existing state silently on transient boot error
+    }
+  }, []);
+
+  // Auto-authenticate demo Manager session on initial load if no token stored
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      try {
+        if (!getAccessToken()) {
+          const auth = await api.login('manager@dharti.local', 'manager123');
+          if (active) setUser(auth.user);
+        } else {
+          const me = await api.me();
+          if (active) setUser(me);
+        }
+      } catch {
+        // Fallback keeps default manager display
+      }
+      if (active) await refreshToday();
+    };
+    init();
+    return () => {
+      active = false;
+    };
+  }, [refreshToday]);
+
+  // Subscribe to OpenAPI SSE live stream to keep counts & badges synced
+  useEffect(() => {
+    const unsubscribe = api.subscribeStream(
+      ['inbox', 'board', 'queue', 'jobs', 'fleet', 'tools'],
+      () => {
+        refreshToday();
+      }
+    );
+    return unsubscribe;
+  }, [refreshToday]);
+
+  // Global Cmd+K / Ctrl+K shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleToggleSidebar = () => {
+    if (window.innerWidth < 1024) {
+      setMobileMenuOpen((v) => !v);
+    } else {
+      setSidebarCollapsed((v) => !v);
+    }
   };
 
-  const handleNavigate = (next: ScreenId) => {
-    setScreen(next);
+  const handleSwitchRole = async (nextRole: UserRole) => {
+    try {
+      const creds = ROLE_CREDENTIALS[nextRole];
+      const auth =
+        nextRole === 'operator'
+          ? await api.operatorLogin(creds.phone!, creds.pin!)
+          : await api.login(creds.email!, creds.password!);
+      setUser(auth.user);
+      addToast(`Switched account to ${auth.user.name}.`, 'info');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Role switch failed.', 'danger');
+    }
   };
 
-  const handleRecordPayment = () => {
-    const amount = Number(payAmount) || 0;
-    if (amount <= 0) return;
-    const farmerLabel = FARMER_OPTIONS.find((f) => f.id === payFarmer)?.label.split(' —')[0] ?? 'Farmer';
-    setPayOpen(false);
-    setPayRef('');
-    setPayNote('');
-    addToast(`Recorded ₹${amount.toLocaleString('en-IN')} ${payMethod.toUpperCase()} payment for ${farmerLabel}.`, 'success');
+  const commonProps = {
+    user,
+    onSwitchRole: handleSwitchRole,
+    onToggleSidebar: handleToggleSidebar,
+    onToast: addToast,
   };
 
   return (
-    <Layout
-      active={screen}
-      onNavigate={handleNavigate}
-      surgeEnabled={surgeEnabled}
-      onToggleSurge={handleToggleSurge}
-      onOpenBillPreview={() => setBillOpen(true)}
-      onUnprovidedNotice={(label) => addToast(`${label} screen was not provided in your designs.`, 'info')}
-    >
-      {screen === 'today' && <TodayScreen onNavigate={handleNavigate} onToast={addToast} />}
-      {screen === 'inbox' && <InboxScreen surgeEnabled={surgeEnabled} onToast={addToast} />}
-      {screen === 'board' && (
-        <BoardScreen
-          surgeEnabled={surgeEnabled}
-          onToggleSurge={handleToggleSurge}
-          onToast={addToast}
-        />
-      )}
-      {screen === 'queue' && (
-        <QueueScreen
-          surgeEnabled={surgeEnabled}
-          onToggleSurge={handleToggleSurge}
-          onToast={addToast}
-        />
-      )}
-      {screen === 'farmers' && (
-        <FarmersScreen
-          onOpenPayment={() => setPayOpen(true)}
-          onOpenBill={() => setBillOpen(true)}
-          onToast={addToast}
-        />
-      )}
-      {screen === 'jobs' && (
-        <JobsScreen
-          onToast={addToast}
-          onOpenOperator={() => setScreen('operator')}
-        />
-      )}
-      {screen === 'fleet' && <FleetScreen onToast={addToast} />}
-      {screen === 'khata' && (
-        <KhataScreen
-          onOpenPayment={() => setPayOpen(true)}
-          onOpenBill={() => setBillOpen(true)}
-          onToast={addToast}
-        />
-      )}
-      {screen === 'analytics' && (
-        <AnalyticsScreen
-          onOpenPayment={() => setPayOpen(true)}
-          onToast={addToast}
-        />
-      )}
-      {screen === 'operator' && <OperatorPwaScreen onToast={addToast} />}
+    <div className="flex min-h-screen w-full bg-light-surface text-light-on-surface font-body antialiased">
+      <Sidebar
+        activeRoute={route}
+        onNavigate={setRoute}
+        inboxCount={today.counts.inbox_new}
+        fleetAlertCount={today.counts.fleet_attention}
+        onOpenCommandPalette={() => setCmdOpen(true)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        collapsed={sidebarCollapsed}
+      />
 
-      <Modal
-        open={payOpen}
-        title="Record Payment (Cash / UPI)"
-        subtitle="Posts immediately to farmer khata & append-only ledger"
-        onClose={() => setPayOpen(false)}
-      >
-        <div className="space-y-4">
-          <div>
-            <label className="block text-[12px] font-medium text-[#526158] mb-1">Farmer</label>
-            <select
-              value={payFarmer}
-              onChange={(e) => setPayFarmer(e.target.value)}
-              className="w-full px-3 py-2 text-[13px] border border-[#CFD8CE] rounded-lg bg-white"
-            >
-              {FARMER_OPTIONS.map((f) => (
-                <option key={f.id} value={f.id}>{f.label}</option>
-              ))}
-            </select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[12px] font-medium text-[#526158] mb-1">Amount (₹)</label>
-              <input
-                type="number"
-                min="1"
-                value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
-                className="w-full px-3 py-2 text-[13px] font-mono border border-[#CFD8CE] rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-medium text-[#526158] mb-1">Method</label>
-              <select
-                value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value as 'upi' | 'cash')}
-                className="w-full px-3 py-2 text-[13px] border border-[#CFD8CE] rounded-lg bg-white"
-              >
-                <option value="upi">UPI</option>
-                <option value="cash">Cash</option>
-              </select>
-            </div>
-          </div>
-          {payMethod === 'upi' && (
-            <div>
-              <label className="block text-[12px] font-medium text-[#526158] mb-1">UPI Reference / UTR</label>
-              <input
-                value={payRef}
-                onChange={(e) => setPayRef(e.target.value)}
-                placeholder="Optional UTR number"
-                className="w-full px-3 py-2 text-[13px] font-mono border border-[#CFD8CE] rounded-lg"
-              />
-            </div>
-          )}
-          <div>
-            <label className="block text-[12px] font-medium text-[#526158] mb-1">Note</label>
-            <input
-              value={payNote}
-              onChange={(e) => setPayNote(e.target.value)}
-              placeholder="e.g. Paid at hub desk"
-              className="w-full px-3 py-2 text-[13px] border border-[#CFD8CE] rounded-lg"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setPayOpen(false)}>Cancel</Button>
-            <Button variant="primary" onClick={handleRecordPayment}>Record Payment</Button>
-          </div>
-        </div>
-      </Modal>
+      {route === 'today' ? (
+        <TodayPage data={today} onDataChange={setToday} {...commonProps} />
+      ) : route === 'inbox' ? (
+        <InboxPage {...commonProps} onRefreshGlobal={refreshToday} />
+      ) : route === 'schedule' ? (
+        <SchedulePage {...commonProps} />
+      ) : route === 'queue' ? (
+        <QueuePage {...commonProps} />
+      ) : route === 'farmers' ? (
+        <FarmersPage {...commonProps} />
+      ) : route === 'jobs' ? (
+        <JobsPage {...commonProps} />
+      ) : route === 'fleet' ? (
+        <FleetPage {...commonProps} onRefreshGlobal={refreshToday} />
+      ) : route === 'khata' ? (
+        <KhataPage {...commonProps} />
+      ) : route === 'analytics' ? (
+        <AnalyticsPage {...commonProps} onNavigate={setRoute} />
+      ) : (
+        <SettingsPage mode={route === 'help' ? 'help' : 'settings'} {...commonProps} />
+      )}
 
-      <PublicBillModal open={billOpen} onClose={() => setBillOpen(false)} />
-      <ToastStack toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
-    </Layout>
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        onNavigate={setRoute}
+      />
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+    </div>
   );
 }

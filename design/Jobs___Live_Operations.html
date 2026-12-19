@@ -1,0 +1,442 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jobs — Dharti Agri Rentals</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="1d352a3e09d37a50===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-green': '#2E7D4F',
+        'on-brand-green': '#FFFFFF',
+        'action-green': '#17452C',
+        'on-action-green': '#FFFFFF',
+        'sidebar-bg': '#FAFAFA',
+        'sidebar-text': '#111827',
+        'sidebar-muted': '#6B7280',
+        'sidebar-active': '#F3F4F6',
+        'card-border': '#E5E7EB',
+        'success': '#166534',
+        'success-container': '#ECFDF5',
+        'on-success-container': '#166534',
+        'warning': '#B45309',
+        'warning-container': '#FFFBEB',
+        'on-warning-container': '#92400E',
+        'info': '#1D4ED8',
+        'info-container': '#EFF6FF',
+        'on-info-container': '#1E40AF',
+        'danger': '#DC2626',
+        'danger-container': '#FEF2F2',
+        'on-danger-container': '#991B1B',
+        'light-primary': '#2E7D4F',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E6F4EC',
+        'light-on-primary-container': '#17452C',
+        'light-secondary': '#17452C',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#D3E8D7',
+        'light-on-secondary-container': '#17452C',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEF2F2',
+        'light-on-error-container': '#991B1B',
+        'light-background': '#FFFFFF',
+        'light-on-background': '#111827',
+        'light-surface': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F9FAFB',
+        'light-surface-container': '#F3F4F6',
+        'light-surface-container-high': '#E5E7EB',
+        'light-surface-container-highest': '#D1D5DB',
+        'light-on-surface': '#111827',
+        'light-on-surface-variant': '#4B5563',
+        'light-outline': '#9CA3AF',
+        'light-outline-variant': '#E5E7EB',
+        'dark-primary': '#A1D2B0',
+        'dark-on-primary': '#073820',
+        'dark-primary-container': '#17452C',
+        'dark-on-primary-container': '#D3E8D7',
+        'dark-secondary': '#86B695',
+        'dark-on-secondary': '#073820',
+        'dark-secondary-container': '#224F35',
+        'dark-on-secondary-container': '#D3E8D7',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#111412',
+        'dark-on-background': '#E2E3DF',
+        'dark-surface': '#111412',
+        'dark-surface-container-lowest': '#0C0F0D',
+        'dark-surface-container-low': '#1A1C1A',
+        'dark-surface-container': '#1E201E',
+        'dark-surface-container-high': '#282B28',
+        'dark-surface-container-highest': '#333533',
+        'dark-on-surface': '#E2E3DF',
+        'dark-on-surface-variant': '#C1C9C0',
+        'dark-outline': '#8B938B',
+        'dark-outline-variant': '#414942',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'hindi': ['"Noto Sans Devanagari"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'hindi-md': ['13px', { lineHeight: '19px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="flex min-h-screen w-full">
+    <!-- Persistent Left Sidebar -->
+    <!-- Unfold-Style Light Left Sidebar -->
+    <aside class="w-[244px] shrink-0 bg-sidebar-bg border-r border-card-border text-sidebar-text flex flex-col justify-between min-h-screen select-none">
+      <div class="flex flex-col">
+        <!-- Brand Switcher -->
+        <div class="flex items-center justify-between px-gutter-lg py-gutter-lg">
+          <div class="flex items-center gap-gutter-sm">
+            <div class="w-8 h-8 rounded bg-brand-green flex items-center justify-center text-on-brand-green shadow-sm">
+              <span class="material-symbols-outlined text-headline-md" aria-hidden="true">agriculture</span>
+            </div>
+            <div>
+              <div class="font-headline text-title-md text-light-on-surface leading-tight" data-design-text-token="title-md">Dharti Hub</div>
+              <div class="font-body text-body-sm text-sidebar-muted" data-design-text-token="body-sm">Indore • Agri Rentals</div>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">unfold_more</span>
+        </div>
+
+        <!-- Sidebar Search -->
+        <div class="px-gutter-md pb-gutter-md">
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-title-md text-sidebar-muted absolute left-2.5" aria-hidden="true">search</span>
+            <input type="text" placeholder="Search apps &amp; jobs..." class="w-full pl-8 pr-10 py-1.5 rounded bg-light-surface-container-lowest border border-card-border font-body text-body-sm text-light-on-surface placeholder:text-sidebar-muted focus:outline-none focus:border-brand-green focus-visible:ring-2 focus-visible:ring-light-primary">
+            <span class="absolute right-2 px-1.5 py-0.5 rounded bg-light-surface-container border border-card-border font-label text-label-sm text-light-on-surface-variant">⌘K</span>
+          </div>
+        </div>
+
+        <!-- Grouped Primary Navigation -->
+        <nav class="flex flex-col gap-gutter-lg px-gutter-md" aria-label="Main Navigation">
+          <!-- Group: Operations -->
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="px-gutter-sm font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Operations</div>
+            <a href="../today-home/TodayHome.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">home</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Today (Home)</span>
+            </a>
+            <a href="../intake-inbox/IntakeInbox.html" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">mail</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Inbox</span>
+              </span>
+              <span class="px-1.5 py-0.5 rounded bg-warning-container text-on-warning-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm">7</span>
+            </a>
+            <a href="../schedule-board/ScheduleBoard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">calendar_month</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Schedule</span>
+            </a>
+            <a href="../queue-surge/QueueSurge.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">format_list_numbered</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Waiting List</span>
+            </a>
+          </div>
+
+          <!-- Group: Fleet & Farmers -->
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="px-gutter-sm font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Fleet &amp; Farmers</div>
+            <a href="../farmers-crm/FarmersCRM.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">group</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Farmers</span>
+            </a>
+            <a href="../jobs-tracking/JobsTracking.html" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded bg-sidebar-active text-brand-green font-label text-label-lg" aria-current="page">
+              <span class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-brand-green" aria-hidden="true">work</span>
+                <span data-design-text-token="label-lg">Jobs</span>
+              </span>
+            </a>
+            <a href="../fleet-health/FleetHealth.html" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">local_shipping</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Vehicles</span>
+              </span>
+              <span class="px-1.5 py-0.5 rounded bg-danger-container text-on-danger-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm">2</span>
+            </a>
+          </div>
+
+          <!-- Group: Finance -->
+          <div class="flex flex-col gap-gutter-xs">
+            <div class="px-gutter-sm font-label text-label-sm text-light-on-surface" data-design-text-token="label-sm">Finance</div>
+            <a href="../khata-ledger/KhataLedger.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">receipt_long</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Payments</span>
+            </a>
+            <a href="../owner-analytics/OwnerAnalytics.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">bar_chart</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Reports</span>
+            </a>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Footer Links -->
+      <div class="flex flex-col gap-gutter-xs p-gutter-md border-t border-card-border">
+        <a href="#settings" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+          <span class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">settings</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Settings</span>
+          </span>
+          <span class="material-symbols-outlined text-body-md text-sidebar-muted" aria-hidden="true">chevron_right</span>
+        </a>
+        <a href="#support" class="flex items-center justify-between px-gutter-sm py-gutter-sm rounded text-sidebar-text hover:bg-sidebar-active transition-colors duration-state-change">
+          <span class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">help</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Help</span>
+          </span>
+          <span class="material-symbols-outlined text-body-md text-sidebar-muted" aria-hidden="true">chevron_right</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0 bg-light-surface-container-low">
+      <!-- Unfold-Style Crisp Top Header -->
+      <header class="bg-light-surface border-b border-card-border px-page-margin py-gutter-md flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-md">
+          <span class="material-symbols-outlined text-title-md text-sidebar-muted" aria-hidden="true">dock_to_left</span>
+          <span class="h-4 w-px bg-card-border" aria-hidden="true"></span>
+          <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Jobs — Live Operations</span>
+        </div>
+        <div class="flex items-center gap-gutter-md">
+          <div class="relative w-56">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+            <input id="page-search-input" type="text" placeholder="Search job, farmer, vehicle..." aria-label="Search jobs" class="w-full pl-9 pr-3 py-1 rounded bg-light-surface-container-low border border-card-border font-body text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-brand-green focus-visible:ring-2 focus-visible:ring-light-primary">
+          </div>
+          
+          
+          
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-md py-1 rounded-full bg-light-surface-container-low border border-card-border font-label text-label-md text-light-on-surface">
+            <span class="material-symbols-outlined text-title-md text-brand-green" aria-hidden="true">account_circle</span>
+            <span data-design-text-token="label-md">VJ (Manager)</span>
+          </span>
+        </div>
+      </header>
+
+      <main class="p-page-margin flex flex-col gap-gutter-lg">
+        <!-- Title & Action Bar -->
+        <div class="flex items-center justify-between gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-sm">
+            <h1 class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">Job Execution &amp; Tracking • Live Operations</h1>
+            <div class="flex items-center gap-gutter-sm">
+              <button type="button" class="px-gutter-md py-1 rounded border border-card-border bg-light-surface-container-lowest font-label text-label-md" data-design-text-token="label-md">Today, 19 Dec 2026</button>
+              <button type="button" class="px-gutter-md py-1 rounded border border-card-border bg-light-surface-container-lowest font-label text-label-md" data-design-text-token="label-md">Service: All Services ▾</button>
+              <button type="button" class="px-gutter-md py-1 rounded border border-card-border bg-light-surface-container-lowest font-label text-label-md" data-design-text-token="label-md">Village: All Villages ▾</button>
+              <button type="button" class="px-gutter-md py-1 rounded border border-card-border bg-light-surface-container-lowest font-label text-label-md" data-design-text-token="label-md">Operator: All Operators ▾</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-gutter-sm shrink-0">
+            <button type="button" class="px-gutter-md py-gutter-sm rounded border border-card-border bg-light-surface-container-lowest font-label text-label-md" data-design-text-token="label-md">Export Job Log</button>
+            <button type="button" class="px-gutter-md py-gutter-sm rounded bg-brand-green text-on-brand-green font-label text-label-md hover:bg-action-green" data-design-text-token="label-md">+ Create Manual Job</button>
+          </div>
+        </div>
+
+        <!-- 5 KPI Cards -->
+        <section class="grid grid-cols-5 gap-gutter-lg">
+          
+          <article class="bg-light-surface-container-lowest border border-card-border rounded-lg p-gutter-lg shadow-sm">
+            <div class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Dispatched / En Route</div>
+            <div class="font-headline text-headline-lg text-light-on-surface tabular-nums my-1" data-design-text-token="headline-lg">2</div>
+            <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">T-01 &amp; T-05 en route to fields</div>
+          </article>
+          <article class="bg-light-surface-container-lowest border border-card-border rounded-lg p-gutter-lg shadow-sm">
+            <div class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Active Working</div>
+            <div class="font-headline text-headline-lg text-light-on-surface tabular-nums my-1" data-design-text-token="headline-lg">1</div>
+            <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">JB-1042 • Ramu Kumar • Rampur</div>
+          </article>
+          <article class="bg-light-surface-container-lowest border border-card-border rounded-lg p-gutter-lg shadow-sm">
+            <div class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Completed &amp; Verified</div>
+            <div class="font-headline text-headline-lg text-light-on-surface tabular-nums my-1" data-design-text-token="headline-lg">2</div>
+            <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">OTP confirmed • Invoices generated</div>
+          </article>
+          <article class="bg-light-surface-container-lowest border border-card-border rounded-lg p-gutter-lg shadow-sm">
+            <div class="font-label text-label-md text-danger" data-design-text-token="label-md">Interrupted / Alerts</div>
+            <div class="font-headline text-headline-lg text-danger tabular-nums my-1" data-design-text-token="headline-lg">1</div>
+            <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">CH-01: Machine breakdown mid-field</div>
+          </article>
+        </section>
+
+        <!-- 5-Column Kanban Board -->
+        <section class="grid grid-cols-5 gap-gutter-lg items-start">
+          <!-- Column 1: Confirmed -->
+          <div class="flex flex-col gap-gutter-md">
+            <h2 class="font-label text-label-md text-light-on-surface-variant uppercase tracking-wide" data-design-text-token="label-md">CONFIRMED / SCHEDULED (2)</h2>
+            <article class="bg-light-surface-container-lowest border border-card-border rounded-lg p-gutter-md shadow-sm flex flex-col gap-1">
+              <div class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">JB-1045 • Devi Prasad</div>
+              <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Sanwer Village</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Seed Drill Sowing • 10.0 acres • Est. 4.5h</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Resource: Tractor T-04 + Seed Drill SD-04</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Operator: Rajesh Lal (OP-06)</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Scheduled: 01:30 PM • Est: ₹9,000</div>
+              <span class="self-start mt-1 px-gutter-sm py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Ready for Dispatch</span>
+            </article>
+
+            <article class="bg-light-surface-container-lowest border border-card-border rounded-lg p-gutter-md shadow-sm flex flex-col gap-1">
+              <div class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">JB-1046 • Dilip Patel</div>
+              <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Bicholi Village</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Tractor Rotavator • 6.0 acres • Est. 3h</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Resource: Tractor T-02 + Rotavator RV-01</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Operator: Vijay Kumar (OP-02)</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Scheduled: 02:30 PM • Est: ₹3,600</div>
+            </article>
+          </div>
+
+          <!-- Column 2: Dispatched -->
+          <div class="flex flex-col gap-gutter-md">
+            <h2 class="font-label text-label-md text-light-on-surface-variant uppercase tracking-wide" data-design-text-token="label-md">DISPATCHED / EN ROUTE (2)</h2>
+            <article class="bg-light-surface-container-lowest border border-card-border rounded-lg p-gutter-md shadow-sm flex flex-col gap-1">
+              <div class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">JB-1044 • Mohan Lal</div>
+              <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Rampur Village</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Seed Drill Sowing • 8.0 acres</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Tractor T-01 + SD-01</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Operator: Suresh Yadav (OP-04)</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Dispatched: 11:30 AM (20m travel)</div>
+              <span class="self-start mt-1 px-gutter-sm py-0.5 rounded bg-light-surface-container text-light-on-surface font-label text-label-sm" data-design-text-token="label-sm">On Travel • ETA 11:55 AM</span>
+            </article>
+
+            <article class="bg-light-surface-container-lowest border border-card-border rounded-lg p-gutter-md shadow-sm flex flex-col gap-1">
+              <div class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">JB-1043 • Karan Singh</div>
+              <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Bicholi Village</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Seed Drill Sowing • 12.0 acres</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Tractor T-05 + SD-03</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Operator: Vijay Kumar (OP-02)</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Dispatched: 11:45 AM • Arriving at field</div>
+            </article>
+          </div>
+
+          <!-- Column 3: In Progress -->
+          <div class="flex flex-col gap-gutter-md">
+            <h2 class="font-label text-label-md text-light-on-surface-variant uppercase tracking-wide" data-design-text-token="label-md">IN PROGRESS (1)</h2>
+            <article class="bg-info-container border-2 border-info rounded-lg p-gutter-md shadow-sm flex flex-col gap-1">
+              <div class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">JB-1042 • Ramu Kumar</div>
+              <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Rampur Main Field</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Seed Drill Sowing • 7.5 acres (12 bigha)</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Tractor T-03 (Mahindra 575) + Seed Drill SD-02</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Operator: Suresh Yadav (OP-04)</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Started: 08:12 AM • 4.1 hrs running</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Meter: 1,204.0 → working</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Progress: 70% completed • GPS Active</div>
+              <span class="self-start mt-1 px-gutter-sm py-0.5 rounded bg-light-surface-container-lowest text-on-info-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm">● IN PROGRESS • 1,207.5 hrs</span>
+            </article>
+          </div>
+
+          <!-- Column 4: Verified / Completed -->
+          <div class="flex flex-col gap-gutter-md">
+            <h2 class="font-label text-label-md text-light-on-surface-variant uppercase tracking-wide" data-design-text-token="label-md">VERIFIED / COMPLETED (2)</h2>
+            <article class="bg-light-surface-container-lowest border border-card-border border-l-4 border-l-action-green rounded-lg p-gutter-md shadow-sm flex flex-col gap-1">
+              <div class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">JB-1039 • Hariram Patel</div>
+              <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Bicholi Village</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Tractor Rotavator • 5.0 acres</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Meter: 842.5 → 847.5 (5.0 hrs)</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Operator: Vijay Kumar (OP-02)</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Done 11:12 AM • ₹4,500</div>
+              <span class="self-start mt-1 px-gutter-sm py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">✓ OTP Verified</span>
+            </article>
+
+            <article class="bg-light-surface-container-lowest border border-card-border border-l-4 border-l-action-green rounded-lg p-gutter-md shadow-sm flex flex-col gap-1">
+              <div class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">JB-1038 • Radheshyam</div>
+              <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Rampur Village</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Tractor Rotavator • 4.0 acres</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Meter: 1,012.0 → 1,016.0 (4.0 hrs)</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Operator: Manoj Kumar</div>
+              <div class="font-body text-body-sm text-light-on-surface tabular-nums" data-design-text-token="body-sm">Done 10:30 AM • ₹3,600</div>
+              <span class="self-start mt-1 px-gutter-sm py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">✓ OTP Verified</span>
+            </article>
+          </div>
+
+          <!-- Column 5: Interrupted -->
+          <div class="flex flex-col gap-gutter-md">
+            <h2 class="font-label text-label-md text-light-on-surface-variant uppercase tracking-wide" data-design-text-token="label-md">INTERRUPTED / DISPUTED (1)</h2>
+            <article class="bg-danger-container border border-danger rounded-lg p-gutter-md shadow-sm flex flex-col gap-1">
+              <div class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">JB-1041 • Shivraj Singh</div>
+              <div class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Sanwer Village</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Combine Harvesting • Combine CH-01</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Operator: Vijay Kumar (OP-02)</div>
+              <span class="self-start my-1 px-gutter-sm py-0.5 rounded bg-light-surface-container-lowest text-danger font-label text-label-sm tabular-nums" data-design-text-token="label-sm">▲ INTERRUPTED • 10:45 AM</span>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Reason: Broken drive belt mid-field. 3 bookings affected.</div>
+              <div class="font-body text-body-sm text-light-on-surface" data-design-text-token="body-sm">Status: Mechanic Ashok Sharma on-site repairing</div>
+              <span class="self-start mt-1 px-gutter-sm py-0.5 rounded bg-light-surface-container-lowest text-danger font-label text-label-sm" data-design-text-token="label-sm">Breakdown Alert</span>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+
+  <script>
+    (function () {
+      var input = document.getElementById('page-search-input');
+      if (!input) return;
+      input.addEventListener('input', function () {
+        var q = input.value.trim().toLowerCase();
+        document.querySelectorAll('main section:nth-of-type(2) article').forEach(function (card) {
+          card.hidden = q && card.textContent.toLowerCase().indexOf(q) === -1;
+        });
+      });
+    })();
+  </script>
+</body></html>
