@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app import ai
 from app.ai.base import Catalogue, Extraction, parse_extraction
 from app.audit.service import emit
+from app.config.integrations import tracked
 from app.core.config import settings
 from app.core.enums import (CallbackReason, InboundSource, InboundStatus, LandUnit, RequestState, ServiceCode, SseChannel as CH,
                             TemplateKey)
@@ -124,16 +125,26 @@ def norm_phone(p: str) -> str:
 
 
 async def store_event(db, source: InboundSource, provider_msg_id: str, phone: str | None, payload: dict,
-                      received_at: datetime, status: InboundStatus = InboundStatus.received) -> tuple[uuid.UUID, bool]:
+                      received_at: datetime, status: InboundStatus = InboundStatus.received,
+                      error: str | None = None) -> tuple[uuid.UUID, bool]:
     """Insert once per (source, provider_msg_id). Returns (event_id, created). Retried webhooks return created=False."""
     row = (await db.execute(insert(InboundEvent).values(
-        source=source, provider_msg_id=provider_msg_id, phone=phone, payload=payload, received_at=received_at, status=status,
+        source=source, provider_msg_id=provider_msg_id, phone=phone, payload=payload, received_at=received_at, status=status, error=error,
     ).on_conflict_do_nothing(index_elements=["source", "provider_msg_id"]).returning(InboundEvent.id))).scalar_one_or_none()
     if row:
         return row, True
     eid = (await db.execute(select(InboundEvent.id).where(InboundEvent.source == source,
                                                           InboundEvent.provider_msg_id == provider_msg_id))).scalar_one()
     return eid, False
+
+
+async def voice_throttled(db, phone: str) -> bool:
+    """Per-sender cap on voice notes (STT and LLM cost + abuse). Over the cap the event is kept as Unhandled, not processed."""
+    since = utcnow() - timedelta(minutes=settings.voice_note_window_minutes)
+    n = (await db.execute(select(func.count()).select_from(InboundEvent).where(
+        InboundEvent.phone == phone, InboundEvent.source == InboundSource.whatsapp_voice, InboundEvent.received_at > since,
+        InboundEvent.error.is_(None)))).scalar()
+    return n >= settings.voice_note_limit
 
 
 async def ingest_whatsapp(db, envelope: dict) -> tuple[str, uuid.UUID | None]:
@@ -153,15 +164,18 @@ async def ingest_whatsapp(db, envelope: dict) -> tuple[str, uuid.UUID | None]:
                     at = datetime.fromtimestamp(int(m["timestamp"]), tz=utcnow().tzinfo)
                 except (KeyError, ValueError, TypeError):
                     at = utcnow()
+                phone = norm_phone(m.get("from", ""))
+                throttled = source == InboundSource.whatsapp_voice and await voice_throttled(db, phone)
                 eid, created = await store_event(
-                    db, source or InboundSource.whatsapp_text, m["id"], norm_phone(m.get("from", "")), m, min(at, utcnow()),
-                    InboundStatus.received if source else InboundStatus.unhandled)
+                    db, source or InboundSource.whatsapp_text, m["id"], phone, m, min(at, utcnow()),
+                    InboundStatus.received if source and not throttled else InboundStatus.unhandled,
+                    "throttled: too many voice notes from this sender" if throttled else None)
                 last = eid
                 if created:
                     status = "accepted"
                     await emit(db, None, "event.received", "inbound_event", eid, channels=(CH.inbox,), audit=False,
                                data={"source": (source or InboundSource.whatsapp_text).value, "phone": norm_phone(m.get("from", ""))})
-                    if source:
+                    if source and not throttled:
                         await enqueue(db, "process_inbound", {"event_id": str(eid)}, dedupe_key=f"process_inbound:{eid}")
     return status, last
 
@@ -210,11 +224,14 @@ async def _transcript_of(db, ev: InboundEvent) -> tuple[str, str]:
     data, mime = await ai.get_whatsapp().download_media(media_id)
     d = utcnow()
     ev.media_key = f"voice_note/{d:%Y/%m/%d}/{ev.id}.ogg"
-    await storage.put_bytes(ev.media_key, data, mime)
+    async with tracked("storage"):
+        await storage.put_bytes(ev.media_key, data, mime)
     if settings.ai_mode == "live":
         data, mime = await ogg_to_wav(data), "audio/wav"
     stt = ai.get_stt()
-    return (await stt.transcribe(data, mime)).strip(), stt.name
+    async with tracked("stt"):
+        text = (await stt.transcribe(data, mime)).strip()
+    return text, stt.name
 
 
 def _num(v) -> Decimal | None:
@@ -233,7 +250,9 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
     services = list((await db.execute(select(Service.code).where(Service.active))).scalars())
     cat = Catalogue(today=today, services=[str(c) for c in services], units=[u.value for u in LandUnit],
                     villages=sorted({v.name for v in villages}))
-    ex = parse_extraction(await ai.get_extractor().extract_raw(transcript, cat))
+    async with tracked("llm"):
+        raw = await ai.get_extractor().extract_raw(transcript, cat)
+    ex = parse_extraction(raw)
     invalid: list[str] = [] if ex else ["llm_output"]
     ex = ex or Extraction()
     conf: dict[str, float] = {}

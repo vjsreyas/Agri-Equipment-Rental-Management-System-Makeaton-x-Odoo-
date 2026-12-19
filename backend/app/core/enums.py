@@ -317,6 +317,8 @@ class TemplateKey(StrEnum):
     straw_reaper_offer = "straw_reaper_offer"
     tool_due_reminder = "tool_due_reminder"
     tool_overdue = "tool_overdue"
+    weather_hold = "weather_hold"
+    owner_snapshot = "owner_snapshot"
 
 
 class MediaPurpose(StrEnum):

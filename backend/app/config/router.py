@@ -1,20 +1,22 @@
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import emit
+from app.config import integrations as integrations_mod
 from app.config import service as cfg
-from app.config.schemas import (DistrictUnitIn, DistrictUnitOut, EnumsOut, IntegrationStatusOut, MediaUrlOut,
+from app.config.schemas import (DistrictUnitIn, DistrictUnitOut, EnumsOut, IntegrationStatusOut, JobQueueOut, MediaUrlOut,
                                 ServiceOut, ServicePatch, SettingsOut, SettingsPatch, SurgeIn, SurgeOut, TariffIn,
                                 TariffOut, TemplateOut, UploadUrlIn, UploadUrlOut, VillageOut)
-from app.core import storage
+from app.core import media, storage
 from app.core.db import get_db
-from app.core.enums import ErrorCode, Role, ServiceCode
+from app.core.config import settings
+from app.core.enums import ErrorCode, QueueJobState, Role, ServiceCode
 from app.core.errors import AppError, not_found
-from app.core.mock import MOCK, mock
+from app.core.models import JobQueue
 from app.core.schema import Page, example_of
 from app.core.security import ANY_STAFF, STAFF, current_user, require
 from app.core.timeutil import ist_today, utcnow
@@ -147,13 +149,46 @@ async def enums():
     return example_of(EnumsOut)
 
 
-@router.get("/integrations/status", response_model=IntegrationStatusOut, tags=["meta"], summary="Integration status panel", **MOCK)
-async def integrations(response: Response, _=Depends(require(*STAFF))):
-    return mock(response, IntegrationStatusOut)
+@router.get("/integrations/status", response_model=IntegrationStatusOut, tags=["meta"], summary="Integration status panel")
+async def integrations(db: AsyncSession = Depends(get_db), _=Depends(require(*STAFF))):
+    conf = await cfg.get_all(db)
+    mode = settings.ai_mode if settings.ai_mode in ("fake", "live") else "fake"
+    items = []
+    for name in integrations_mod.NAMES:
+        d = conf.get(f"integration.{name}") or {}
+        ok_at, err_at = d.get("last_success_at"), d.get("last_error_at")
+        items.append({"name": name, "mode": "live" if name == "storage" else mode, "ok": not err_at or bool(ok_at and ok_at >= err_at),
+                      "last_success_at": ok_at, "last_error_at": err_at, "last_error": d.get("last_error")})
+    failed = (await db.execute(select(JobQueue).where(JobQueue.state == QueueJobState.failed).order_by(JobQueue.updated_at.desc()))).scalars().all()
+    items.append({"name": "job_queue", "mode": "live", "ok": not failed, "last_success_at": None,
+                  "last_error_at": failed[0].updated_at if failed else None,
+                  "last_error": f"{len(failed)} failed job(s), latest: {failed[0].kind}: {failed[0].last_error}" if failed else None})
+    return {"items": items}
+
+
+@router.get("/system/jobs", response_model=Page(JobQueueOut), tags=["meta"], summary="Background jobs (default: failed ones that need attention)")
+async def system_jobs(state: QueueJobState = QueueJobState.failed, limit: int = Query(50, le=200), db: AsyncSession = Depends(get_db),
+                      _=Depends(require())):
+    rows = (await db.execute(select(JobQueue).where(JobQueue.state == state).order_by(JobQueue.updated_at.desc()).limit(limit))).scalars().all()
+    return {"items": rows, "next_cursor": None}
+
+
+@router.post("/system/jobs/{job_id}/retry", response_model=JobQueueOut, tags=["meta"], summary="Give a failed job a fresh set of attempts (owner)")
+async def retry_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db), actor=Depends(require())):
+    j = await db.get(JobQueue, job_id)
+    if not j:
+        raise not_found("Job")
+    if j.state != QueueJobState.failed:
+        raise AppError(ErrorCode.CONFLICT, "Only failed jobs can be retried.")
+    j.state, j.attempts, j.run_at = QueueJobState.pending, 0, utcnow()
+    await emit(db, actor, "job_queue.retried", "job_queue", j.id, data={"kind": j.kind}, after={"state": "pending"})
+    await db.commit()
+    return j
 
 
 @router.post("/media/upload-url", response_model=UploadUrlOut, tags=["media"], summary="Presigned PUT URL for direct upload")
 async def upload_url(body: UploadUrlIn, _=Depends(current_user)):
+    media.validate_declared(body.purpose, body.content_type, body.size_bytes)
     ext = body.content_type.split("/")[-1].replace("jpeg", "jpg").split("+")[0]
     now = utcnow()
     key = f"{body.purpose.value}/{now:%Y/%m/%d}/{uuid.uuid4().hex}.{ext}"

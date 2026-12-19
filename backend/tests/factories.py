@@ -3,6 +3,8 @@ import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
+from sqlalchemy import select
+
 from app.auth.models import StaffUser
 from app.core.enums import InboundSource, RequestState, ResourceKind, Role
 from app.core.security import hash_secret, make_token
@@ -46,12 +48,16 @@ async def fleet(db, tractors=8, drills=8, operators=10):
     return ts, ds, os_
 
 
-async def request(db, v, acres="7.5", day: date | None = None, received=None, phone=None):
-    f = Farmer(name="Farmer", phone=phone or f"+91{uuid.uuid4().int % 10**10:010d}", village_id=v.id)
-    db.add(f)
-    await db.flush()
+async def request(db, v, acres="7.5", day: date | None = None, received=None, phone=None, service="seed_drill"):
+    f = None
+    if phone:
+        f = (await db.execute(select(Farmer).where(Farmer.phone == phone))).scalar_one_or_none()
+    if not f:
+        f = Farmer(name="Farmer", phone=phone or f"+91{uuid.uuid4().int % 10**10:010d}", village_id=v.id)
+        db.add(f)
+        await db.flush()
     day = day or ist_today() + timedelta(days=1)
-    r = Request(farmer_id=f.id, source=InboundSource.walk_in, phone=f.phone, service_code="seed_drill", village_id=v.id,
+    r = Request(farmer_id=f.id, source=InboundSource.walk_in, phone=f.phone, service_code=service, village_id=v.id,
                 acres=Decimal(acres), preferred_from=day, preferred_to=day, state=RequestState.ready,
                 received_at=received or utcnow())
     db.add(r)

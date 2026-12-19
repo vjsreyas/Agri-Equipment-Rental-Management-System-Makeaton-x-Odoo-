@@ -37,7 +37,8 @@ class InvoiceLineOut(Schema):
 
 INV = {"id": ID_INVOICE, "number": "INV-1", "farmer": FR, "state": "posted", "payment_terms": "after_mandi", "issued_at": TS,
        "due_on": "2027-01-15", "total_paise": 1270000, "paid_paise": 300000, "balance_paise": 970000, "tax_note": "No GST applicable",
-       "lines": [LINE], "bill_url": "http://localhost:8000/api/v1/p/bill/eyJmIjoiOGIwYyJ9.sig"}
+       "lines": [LINE], "bill_url": "http://localhost:8000/api/v1/p/bill/eyJmIjoiOGIwYyJ9.sig",
+       "pdf_url": "http://localhost:8000/api/v1/p/bill/eyJmIjoiOGIwYyJ9.sig/pdf"}
 
 
 class InvoiceOut(Schema):
@@ -55,6 +56,7 @@ class InvoiceOut(Schema):
     tax_note: str = F("'No GST applicable' for machine hire.")
     lines: list[InvoiceLineOut] = F("Lines, each linked to evidence.")
     bill_url: str = F("Signed public Hindi bill link.")
+    pdf_url: str | None = O("Signed link to the bill as PDF.")
 
 
 class InvoiceCreate(Schema):

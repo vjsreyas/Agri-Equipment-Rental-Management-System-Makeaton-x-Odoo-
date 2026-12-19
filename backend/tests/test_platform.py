@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 from app.main import app
 from tests import factories as fx
 
-FILE_ROUTES = {"/api/v1/exports/{view}.csv", "/api/v1/stream", "/api/v1/webhooks/whatsapp"}
+FILE_ROUTES = {"/api/v1/exports/{view}.csv", "/api/v1/stream", "/api/v1/webhooks/whatsapp", "/api/v1/p/bill/{token}/pdf"}
 
 
 def test_every_route_has_typed_models():

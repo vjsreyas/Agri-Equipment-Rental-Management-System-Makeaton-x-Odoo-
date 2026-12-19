@@ -9,7 +9,7 @@ from fastapi.openapi.utils import get_openapi
 from sqlalchemy import text
 
 from app import models_all  # noqa: F401
-from app.analytics.router import live, public, router as analytics
+from app.analytics.router import live, public_router as public, router as analytics
 from app.auth.router import router as auth
 from app.billing.router import fin, router as billing
 from app.config.router import router as config
@@ -49,7 +49,7 @@ app = FastAPI(title="Dharti Agri Rentals API", version="1.0.0", lifespan=lifespa
 errors.install(app)
 app.add_middleware(IdempotencyMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=True, allow_methods=["*"],
-                   allow_headers=["*"], expose_headers=["X-Mock", "X-Request-ID", "Idempotent-Replayed"])
+                   allow_headers=["*"], expose_headers=["X-Request-ID", "Idempotent-Replayed"])
 
 
 @app.middleware("http")

@@ -3,6 +3,7 @@
 `confirm_booking` is the ONLY function that creates reservation rows for a booking (new, reschedule, reassign,
 promotion). The database exclusion constraint is the referee; this module just proposes plans and retries.
 """
+import json
 import math
 import uuid
 from dataclasses import dataclass, field
@@ -30,7 +31,7 @@ from app.intake.models import Request
 from app.jobs.models import Job
 from app.notify.service import queue_message
 from app.notify.templates import SERVICE_HI, inr
-from app.scheduling.models import Booking, QueueOverride, Reservation, Service, Tariff
+from app.scheduling.models import Booking, QueueOverride, Reservation, Service, Tariff, WeatherHold
 
 CONFLICT_STATES = {"23P01", "40P01"}  # exclusion_violation, deadlock_detected
 MAX_ATTEMPTS = 30
@@ -100,6 +101,10 @@ class Ctx:
     compat: set[tuple[uuid.UUID, uuid.UUID]]
     auth: dict[uuid.UUID, set[str]]
     busy: dict[uuid.UUID, list[Block]] = field(default_factory=dict)
+    overdue: dict[uuid.UUID, str] = field(default_factory=dict)  # machines past their service interval (MNT-01)
+
+    def warnings(self, pl: "Plan") -> list[str]:
+        return [f"service_overdue:{self.overdue[r.id]}" for r in pl.resources if r.id in self.overdue]
 
     @property
     def depot(self):
@@ -205,6 +210,10 @@ async def load_ctx(db, service: Service, lo: datetime, hi: datetime, exclude_boo
     kinds = list(service.bundle)
     res = (await db.execute(select(Resource).where(Resource.kind.in_(kinds), Resource.status == ResourceStatus.active)
                             .order_by(Resource.code))).scalars().all()
+    from app.maintenance.status import overdue_map
+    overdue = await overdue_map(db, ist_today())
+    if conf.get("overdue_service_policy") == "block":
+        res = [r for r in res if r.id not in overdue]
     by_kind: dict[str, list[Resource]] = {}
     for r in res:
         by_kind.setdefault(r.kind.value, []).append(r)
@@ -216,7 +225,7 @@ async def load_ctx(db, service: Service, lo: datetime, hi: datetime, exclude_boo
     for oid, k in (await db.execute(select(OperatorAuth.operator_id, OperatorAuth.resource_kind))).tuples().all():
         auth.setdefault(oid, set()).add(k.value)
     ctx = Ctx(conf, service, by_kind.get(primary_kind, []), by_kind.get(impl_kind, []) if impl_kind else None,
-              by_kind.get("operator", []) if "operator" in kinds else None, compat, auth)
+              by_kind.get("operator", []) if "operator" in kinds else None, compat, auth, overdue=overdue)
     q = (select(Reservation, Booking.site_lat, Booking.site_lng).outerjoin(Booking, Booking.id == Reservation.booking_id)
          .where(Reservation.resource_id.in_(ids), Reservation.status == ReservationStatus.active,
                 Reservation.slot.op("&&")(func.tstzrange(lo - timedelta(days=1), hi + timedelta(days=1)))))
@@ -300,7 +309,7 @@ async def next_slots(db, b: Booking, service: Service, count: int = 3) -> list[d
     ctx = await load_ctx(db, service, ist_at(d_from, "00:00"), ist_at(d_to, "23:59"), exclude_booking=b.id)
     site = (b.site_lat, b.site_lng)
     plans = ctx.suggest(site, duration_minutes(service, b.acres, ctx.conf), d_from, d_to, count, utcnow())
-    return [slot_dict(p, b.quote_snapshot.get("estimated_paise", 0)) for p in plans]
+    return [slot_dict(p, b.quote_snapshot.get("estimated_paise", 0), ctx.warnings(p)) for p in plans]
 
 
 # ---------------------------------------------------------------- THE booking function
@@ -334,6 +343,7 @@ async def confirm_booking(db, actor, *, booking: Booking, start: datetime | None
         d_from, d_to = _window(booking, allow_past)
         lo, hi = ist_at(d_from, "00:00"), ist_at(d_to, "23:59")
     ctx = await load_ctx(db, service, lo, hi, exclude_booking=booking.id)
+    old_held = await _held(db, booking.id) if mode == "reschedule" else []
 
     explicit = None
     if start and resource_ids:
@@ -399,6 +409,8 @@ async def confirm_booking(db, actor, *, booking: Booking, start: datetime | None
         raise AppError(ErrorCode.SLOT_CONFLICT, "This slot was just taken or no capacity is free. Here are the next options.",
                        {"next_slots": await next_slots(db, booking, service)})
 
+    if old_held:
+        await restore_return_legs(db, old_held)
     before = {"state": prior, "window": booking.job_window and [booking.job_window.lower, booking.job_window.upper]}
     booking.job_window = Range(won.start, won.end, bounds="[)")
     booking.state = target
@@ -493,12 +505,57 @@ async def create_booking(db, actor, request_id: uuid.UUID, start=None, resource_
     return b
 
 
+# ---------------------------------------------------------------- return-leg restore
+async def _held(db, booking_id) -> list[tuple[uuid.UUID, datetime]]:
+    """(resource, earliest reserved start) of the booking's active reservations."""
+    rows = (await db.execute(select(Reservation.resource_id, Reservation.slot).where(
+        Reservation.booking_id == booking_id, Reservation.status == ReservationStatus.active))).tuples().all()
+    first: dict = {}
+    for rid, slot in rows:
+        first[rid] = min(first.get(rid, slot.lower), slot.lower)
+    return list(first.items())
+
+
+async def restore_return_legs(db, held: list[tuple[uuid.UUID, datetime]]) -> int:
+    """A chained job replaced the previous job's soft return leg. When the chained job goes away, give it back,
+    unless something else now occupies that time."""
+    conf = await cfg.get_all(db)
+    depot = (conf["depot_lat"], conf["depot_lng"])
+    restored = 0
+    for rid, start in held:
+        prev = (await db.execute(select(Reservation).where(
+            Reservation.resource_id == rid, Reservation.kind == RK.job, Reservation.status == ReservationStatus.active,
+            func.upper(Reservation.slot) <= start, Reservation.booking_id.is_not(None))
+            .order_by(func.upper(Reservation.slot).desc()).limit(1))).scalar_one_or_none()
+        if prev is None or ist_date(prev.slot.upper) != ist_date(start):
+            continue
+        has_return = (await db.execute(select(Reservation.id).where(
+            Reservation.booking_id == prev.booking_id, Reservation.resource_id == rid, Reservation.kind == RK.travel,
+            Reservation.leg == "return", Reservation.status == ReservationStatus.active).limit(1))).first()
+        pb = await db.get(Booking, prev.booking_id)
+        if has_return or pb is None or pb.site_lat is None:
+            continue
+        ta = travel_minutes(haversine_km((pb.site_lat, pb.site_lng), depot), conf)
+        if ta <= 0:
+            continue
+        try:
+            async with db.begin_nested():
+                db.add(Reservation(resource_id=rid, booking_id=pb.id, kind=RK.travel, leg="return",
+                                   slot=Range(prev.slot.upper, prev.slot.upper + timedelta(minutes=ta), bounds="[)")))
+                await db.flush()
+            restored += 1
+        except DBAPIError as e:
+            if not _is_conflict(e):
+                raise
+    return restored
+
+
 # ---------------------------------------------------------------- transitions
 REASON_NEEDED = {B.cancelled, B.interrupted, B.rescheduled}
 
 
 async def transition(db, actor, b: Booking, to: B, reason: str | None, start=None, resource_ids=None,
-                     farmer_agreement: str | None = None) -> Booking:
+                     farmer_agreement: str | None = None, promote: bool = True) -> Booking:
     if to in EVIDENCE_DRIVEN:
         raise AppError(ErrorCode.INVALID_TRANSITION, f"'{to}' is set from operator evidence or billing, not by hand.",
                        {"current_state": b.state})
@@ -520,7 +577,9 @@ async def transition(db, actor, b: Booking, to: B, reason: str | None, start=Non
     held = b.state in ACTIVE_BOOKING
     job = (await db.execute(select(Job).where(Job.booking_id == b.id))).scalar_one_or_none()
     if to in (B.cancelled, B.interrupted):
+        held_at = await _held(db, b.id)
         await _release(db, Reservation.booking_id == b.id)
+        await restore_return_legs(db, held_at)
         b.cancel_reason = reason if to == B.cancelled else b.cancel_reason
         if job:
             job.state = JobState.cancelled if to == B.cancelled else JobState.interrupted
@@ -542,7 +601,7 @@ async def transition(db, actor, b: Booking, to: B, reason: str | None, start=Non
         u = (await db.execute(select(StaffUser).where(StaffUser.resource_id == op.id))).scalar_one_or_none()
         await queue_message(db, farmer.phone, TemplateKey.operator_on_way, {"ref": ref, "operator": op.name, "phone": u.phone if u else ""},
                             farmer.id, dedupe_key=f"on_way:{b.id}")
-    if held and to in (B.cancelled, B.interrupted):
+    if held and promote and to in (B.cancelled, B.interrupted):
         await enqueue(db, "promote_waitlist", {"service_id": str(service.id)})
     return b
 
@@ -727,6 +786,64 @@ async def add_leave(db, actor, operator_id, start: datetime, end: datetime, kind
             "start": start, "end": end, "kind": kind, "affected": affected}
 
 
+# ---------------------------------------------------------------- weather hold (SCH-06)
+async def _proposal(db, b: Booking, after: date) -> dict | None:
+    service = await db.get(Service, b.service_id)
+    ctx = await load_ctx(db, service, ist_at(after, "00:00"), ist_at(after + timedelta(days=3), "23:59"), exclude_booking=b.id)
+    plans = ctx.suggest((b.site_lat, b.site_lng), duration_minutes(service, b.acres, ctx.conf), after, after + timedelta(days=3), 1, utcnow())
+    return json.loads(json.dumps(slot_dict(plans[0], b.quote_snapshot.get("estimated_paise", 0), ctx.warnings(plans[0])), default=str)) if plans else None
+
+
+def hold_out(h: WeatherHold) -> dict:
+    return {"id": h.id, "on_date": h.on_date, "village_ids": h.village_ids, "note": h.note, "approved": h.approved,
+            "affected": [{k: a[k] for k in ("booking_id", "ref", "outcome", "new_operator")} for a in h.affected],
+            "proposals": [a["proposal"] for a in h.affected if a.get("proposal")]}
+
+
+async def create_weather_hold(db, actor, on_date: date, village_ids: list[uuid.UUID], note: str | None) -> WeatherHold:
+    lo, hi = ist_at(on_date, "00:00"), ist_at(on_date, "23:59")
+    hit = (await db.execute(select(Booking).where(
+        Booking.state.in_([B.confirmed, B.rescheduled]), Booking.village_id.in_(village_ids),
+        Booking.job_window.op("&&")(func.tstzrange(lo, hi))).order_by(Booking.received_at).with_for_update())).scalars().all()
+    hold = WeatherHold(on_date=on_date, village_ids=village_ids, note=note, actor_id=actor.id, affected=[])
+    db.add(hold)
+    await db.flush()
+    out = []
+    for b in hit:
+        await transition(db, actor, b, B.interrupted, f"Weather hold {on_date}: {note or 'rain'}", promote=False)
+        out.append({"booking_id": str(b.id), "ref": b.ref, "outcome": "proposed", "new_operator": None,
+                    "proposal": await _proposal(db, b, on_date + timedelta(days=1))})
+    hold.affected = out
+    await emit(db, actor, "weather.hold", "weather_hold", hold.id, channels=(CH.board, CH.queue),
+               data={"on_date": on_date, "affected": len(out)}, after={"on_date": on_date, "village_ids": [str(v) for v in village_ids]},
+               reason=note)
+    return hold
+
+
+async def approve_weather_hold(db, actor, hold: WeatherHold) -> WeatherHold:
+    if hold.approved:
+        raise AppError(ErrorCode.CONFLICT, "This weather hold is already approved; farmers were notified.")
+    hold.approved = True
+    items = []
+    for a in hold.affected:
+        b = await db.get(Booking, uuid.UUID(a["booking_id"]))
+        farmer, ref = await _farmer_ref(db, b)
+        p = a.get("proposal")
+        if p:
+            start = datetime.fromisoformat(str(p["start"]))
+            end = datetime.fromisoformat(str(p["end"]))
+            await queue_message(db, farmer.phone, TemplateKey.weather_hold,
+                                {"ref": ref, "new_date": fmt_ist(start, "%d/%m/%Y"),
+                                 "time_window": f"{fmt_ist(start, '%H:%M')}–{fmt_ist(end, '%H:%M')}"},
+                                farmer.id, dedupe_key=f"weather:{hold.id}:{b.id}")
+        items.append({**a, "outcome": "notified" if p else "needs_attention"})
+    hold.affected = items
+    await db.flush()
+    await emit(db, actor, "weather.approved", "weather_hold", hold.id, channels=(CH.board,), data={"notified": len(items)},
+               after={"approved": True})
+    return hold
+
+
 # ---------------------------------------------------------------- read models
 async def booking_out(db, b: Booking) -> dict:
     farmer = await db.get(Farmer, b.farmer_id)
@@ -803,7 +920,7 @@ async def suggest_for_request(db, req: Request, d_from: date | None, d_to: date 
     plans = ctx.suggest(site, dur, d_from, d_to, count, utcnow())
     warnings = ["surge_mode"] if ctx.conf["surge"]["enabled"] else []
     return {"request_id": req.id, "service_code": service.code, "acres": acres, "duration_minutes": dur, "window_from": d_from,
-            "window_to": d_to, "options": [slot_dict(p, quote["estimated_paise"]) for p in plans], "quote": quote,
+            "window_to": d_to, "options": [slot_dict(p, quote["estimated_paise"], ctx.warnings(p)) for p in plans], "quote": quote,
             "warnings": warnings}
 
 

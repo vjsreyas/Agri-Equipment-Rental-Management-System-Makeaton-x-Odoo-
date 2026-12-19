@@ -8,10 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit.service import emit
 from app.auth.models import StaffUser
 from app.auth.schemas import LoginIn, MeOut, OperatorLoginIn, RefreshIn, TokenOut, UserIn, UserOut, UserPatch
+from datetime import timedelta
+
+from app.core.config import settings
 from app.core.db import get_db
 from app.core.enums import ErrorCode, Role
 from app.core.errors import AppError, not_found
 from app.core.schema import Page
+from app.core.timeutil import utcnow
 from app.core.security import (ROLE_PERMISSIONS, current_user, decode_token, hash_secret, login_limiter, make_token,
                                require, verify_secret)
 
@@ -32,12 +36,43 @@ def tokens(u: StaffUser) -> TokenOut:
 BAD = "Wrong username or password."
 
 
+def _locked(u: StaffUser) -> None:
+    now = utcnow()
+    if u.locked_until and u.locked_until > now:
+        raise AppError(ErrorCode.RATE_LIMITED, "This account is locked after too many wrong attempts. Try again later or ask the owner.",
+                       {"retry_after_s": int((u.locked_until - now).total_seconds()) + 1})
+
+
+async def _failed(db, u: StaffUser, msg: str) -> None:
+    """Count the failure (committed even though we raise) and lock the account after N in a row."""
+    u.failed_logins += 1
+    locked = u.failed_logins >= settings.lockout_max_fails
+    if locked:
+        u.locked_until, u.failed_logins = utcnow() + timedelta(minutes=settings.lockout_minutes), 0
+        await emit(db, None, "auth.locked", "staff_user", u.id, data={"minutes": settings.lockout_minutes})
+    await db.commit()
+    if locked:
+        raise AppError(ErrorCode.RATE_LIMITED, f"Too many wrong attempts. Account locked for {settings.lockout_minutes} minutes.",
+                       {"retry_after_s": settings.lockout_minutes * 60})
+    raise AppError(ErrorCode.UNAUTHORIZED, msg)
+
+
+async def _ok(db, u: StaffUser) -> None:
+    if u.failed_logins or u.locked_until:
+        u.failed_logins, u.locked_until = 0, None
+        await db.commit()
+
+
 @router.post("/auth/login", response_model=TokenOut, summary="Staff login (email/phone + password)")
 async def login(body: LoginIn, request: Request, db: AsyncSession = Depends(get_db)):
     login_limiter.check(request, body.username)
     u = (await db.execute(select(StaffUser).where(or_(StaffUser.email == body.username, StaffUser.phone == body.username)))).scalar_one_or_none()
-    if not u or not u.active or not verify_secret(body.password, u.password_hash):
+    if not u or not u.active:
         raise AppError(ErrorCode.UNAUTHORIZED, BAD)
+    _locked(u)
+    if not verify_secret(body.password, u.password_hash):
+        await _failed(db, u, BAD)
+    await _ok(db, u)
     return tokens(u)
 
 
@@ -45,8 +80,12 @@ async def login(body: LoginIn, request: Request, db: AsyncSession = Depends(get_
 async def operator_login(body: OperatorLoginIn, request: Request, db: AsyncSession = Depends(get_db)):
     login_limiter.check(request, body.phone)
     u = (await db.execute(select(StaffUser).where(StaffUser.phone == body.phone, StaffUser.role == Role.operator))).scalar_one_or_none()
-    if not u or not u.active or not verify_secret(body.pin, u.pin_hash):
+    if not u or not u.active:
         raise AppError(ErrorCode.UNAUTHORIZED, "Wrong phone or PIN.")
+    _locked(u)
+    if not verify_secret(body.pin, u.pin_hash):
+        await _failed(db, u, "Wrong phone or PIN.")
+    await _ok(db, u)
     return tokens(u)
 
 

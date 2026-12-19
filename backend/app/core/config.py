@@ -36,6 +36,17 @@ class Settings(BaseSettings):
     whatsapp_phone_number_id: str = ""
     whatsapp_graph_url: str = "https://graph.facebook.com/v21.0"
     confidence_threshold: float = 0.75
+
+    # ---- security limits
+    lockout_max_fails: int = 5
+    lockout_minutes: int = 15
+    otp_ttl_minutes: int = 10
+    voice_note_limit: int = 5  # per sender
+    voice_note_window_minutes: int = 10
+    max_image_bytes: int = 5_000_000
+    max_audio_bytes: int = 10_000_000
+    max_doc_bytes: int = 10_000_000
+    fuel_unusual_pct: float = 30.0
     whatsapp_verify_token: str = "dharti-verify"
     whatsapp_app_secret: str = ""
     telephony_webhook_secret: str = "dharti-telephony"

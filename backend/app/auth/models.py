@@ -1,5 +1,7 @@
 import uuid
 
+from datetime import datetime
+
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,3 +20,5 @@ class StaffUser(Entity):
     resource_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("resource.id"), unique=True)
     language: Mapped[str] = mapped_column(default="en", server_default="en")
     active: Mapped[bool] = mapped_column(default=True, server_default="true")
+    failed_logins: Mapped[int] = mapped_column(default=0, server_default="0")
+    locked_until: Mapped[datetime | None]

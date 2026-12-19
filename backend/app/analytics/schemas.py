@@ -215,3 +215,15 @@ class SseEvent(Schema):
     entity: str = F("Entity type.")
     id: UUID | None = O("Entity id.")
     data: dict[str, str | int | float | bool | list | None] = F("Small payload; refetch the entity for full data.")
+
+
+class SnapshotOut(Schema):
+    """Read-only snapshot behind the owner's share link. Exactly one of the view fields is filled."""
+    model_config = ex({"view": "collections", "generated_at": TS, "collections": example_of(CollectionsOut), "today": None, "fleet": None,
+                       "season": None})
+    view: ExportView = F("Which view this snapshot holds.")
+    generated_at: datetime = F("When the link was opened. Read-only; computed from the shared range and filters.")
+    today: AnalyticsTodayOut | None = O("Today view.")
+    fleet: FleetAnalyticsOut | None = O("Fleet view.")
+    collections: CollectionsOut | None = O("Collections view.")
+    season: SeasonOut | None = O("Season view.")

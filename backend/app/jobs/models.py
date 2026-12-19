@@ -28,6 +28,7 @@ class Job(Entity):
     otp_hash: Mapped[str | None]
     otp_expires_at: Mapped[datetime | None]
     otp_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    otp_locked_until: Mapped[datetime | None]
     __table_args__ = (CheckConstraint("meter_end IS NULL OR meter_start IS NULL OR meter_end > meter_start",
                                       name="meter_increases"),)
 

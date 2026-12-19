@@ -6,7 +6,7 @@ import asyncio
 import os
 import random
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select, text
@@ -30,7 +30,7 @@ from app.intake.models import CallbackTask, InboundEvent, Request
 from app.jobs.models import Job
 from app.maintenance.models import Part, PartMovement, ServicePlan, ServiceTicket
 from app.scheduling import service as sched
-from app.scheduling.models import Booking, Reservation, Service, Tariff
+from app.scheduling.models import Reservation, Service, Tariff
 from app.tools.models import ToolCheckout
 
 SERVICES = [
@@ -98,7 +98,7 @@ def ledger(db, group, farmer_id, rows, ref_type, ref_id, actor_id, resource_id=N
 async def seed(db, scenario: str | None) -> dict:
     rnd = random.Random(42)
     await wipe(db)
-    svc = await seed_reference(db)
+    await seed_reference(db)
     await cfg.put(db, "surge", {"enabled": False, "trigger_note": "100 mm rain advisory", "toggled_at": None, "toggled_by": None})
 
     # ---- villages

@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import ARRAY, Float, ForeignKey, Integer, Numeric, String, text
-from sqlalchemy.dialects.postgresql import TSTZRANGE, UUID, ExcludeConstraint, Range
+from sqlalchemy.dialects.postgresql import JSONB, TSTZRANGE, UUID, ExcludeConstraint, Range
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import E, Entity
@@ -90,4 +90,5 @@ class WeatherHold(Entity):
     village_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)))
     note: Mapped[str | None]
     approved: Mapped[bool] = mapped_column(default=False)
+    affected: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("staff_user.id"))

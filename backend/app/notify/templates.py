@@ -20,6 +20,8 @@ TEMPLATES: dict[T, str] = {
                            "स्ट्रॉ रीपर {date} को उपलब्ध है ({ref})। बुक करने के लिए 1 भेजें।"),
     T.tool_due_reminder: "{tool} लौटाने की तारीख {date} है। कृपया समय पर लौटाएं।",
     T.tool_overdue: "{tool} लौटाने में {days} दिन की देरी हो गई है। कृपया जल्द लौटाएं।",
+    T.weather_hold: "खराब मौसम के कारण आपकी बुकिंग ({ref}) रोकी गई है। प्रस्तावित नया समय: {new_date}, {time_window}। मंज़ूर हो तो हमें बताएं।",
+    T.owner_snapshot: "आपकी रिपोर्ट ({view}) तैयार है: {link}",
 }
 
 SERVICE_HI: dict[ServiceCode, str] = {

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +9,6 @@ from app.auth.models import StaffUser
 from app.core.db import get_db
 from app.core.enums import Role, BookingState, ReservationKind, ReservationStatus, ResourceKind, ServiceCode
 from app.core.errors import not_found
-from app.core.mock import MOCK, mock
 from app.core.pagination import paginate
 from app.core.schema import Page
 from app.core.security import STAFF, require
@@ -17,7 +16,7 @@ from app.core.timeutil import IST, ist_at, ist_today, utcnow
 from app.fleet.models import OperatorAuth, Resource
 from app.intake.models import Request
 from app.scheduling import service as svc
-from app.scheduling.models import Booking, Reservation, Service
+from app.scheduling.models import Booking, Reservation, Service, WeatherHold
 from app.scheduling.schemas import (BoardOut, BookingCreate, BookingOut, BookingPatch, LeaveIn, LeaveOut, OperatorOut, QueueOut,
                                     QueueOverrideIn, QueueOverrideOut, ResourceOut, SlotRequestIn, SlotSuggestionOut,
                                     WeatherHoldIn, WeatherHoldOut)
@@ -143,14 +142,22 @@ async def add_leave(operator_id: uuid.UUID, body: LeaveIn, db: AsyncSession = De
     return out
 
 
-@router.post("/weather-holds", response_model=WeatherHoldOut, status_code=201, summary="Weather hold on a date + villages (SCH-06)", **MOCK)
-async def weather_hold(body: WeatherHoldIn, response: Response, _=Depends(DEP)):
-    return mock(response, WeatherHoldOut)
+@router.post("/weather-holds", response_model=WeatherHoldOut, status_code=201,
+             summary="Weather hold on a date + villages (SCH-06): interrupts affected bookings and proposes new slots")
+async def weather_hold(body: WeatherHoldIn, db: AsyncSession = Depends(get_db), actor=Depends(DEP)):
+    h = await svc.create_weather_hold(db, actor, body.on_date, body.village_ids, body.note)
+    await db.commit()
+    return svc.hold_out(h)
 
 
-@router.post("/weather-holds/{hold_id}/approve", response_model=WeatherHoldOut, summary="Approve hold → notify farmers", **MOCK)
-async def approve_hold(hold_id: uuid.UUID, response: Response, _=Depends(DEP)):
-    return mock(response, WeatherHoldOut, approved=True)
+@router.post("/weather-holds/{hold_id}/approve", response_model=WeatherHoldOut, summary="Approve hold → notify farmers")
+async def approve_hold(hold_id: uuid.UUID, db: AsyncSession = Depends(get_db), actor=Depends(DEP)):
+    h = await db.get(WeatherHold, hold_id)
+    if not h:
+        raise not_found("Weather hold")
+    await svc.approve_weather_hold(db, actor, h)
+    await db.commit()
+    return svc.hold_out(h)
 
 
 __all__ = ["router", "IST"]

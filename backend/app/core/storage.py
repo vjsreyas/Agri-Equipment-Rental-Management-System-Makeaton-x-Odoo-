@@ -32,3 +32,21 @@ async def put_bytes(key: str, data: bytes, content_type: str) -> None:
     import io
     await asyncio.to_thread(internal_client().put_object, settings.minio_bucket, key, io.BytesIO(data), len(data),
                             content_type=content_type)
+
+
+async def stat(key: str) -> tuple[int, str] | None:
+    """(size, content_type) of a stored object, or None when it was never uploaded."""
+    import asyncio
+
+    def _stat():
+        try:
+            o = internal_client().stat_object(settings.minio_bucket, key)
+            return o.size, o.content_type or ""
+        except Exception:  # noqa: BLE001
+            return None
+    return await asyncio.to_thread(_stat)
+
+
+async def remove(key: str) -> None:
+    import asyncio
+    await asyncio.to_thread(internal_client().remove_object, settings.minio_bucket, key)

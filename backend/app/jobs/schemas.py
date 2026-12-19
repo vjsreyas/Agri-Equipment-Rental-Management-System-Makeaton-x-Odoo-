@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from app.core.common import (ID_BOOKING, ID_FARMER, ID_GENERIC, ID_JOB, ID_OPERATOR, ID_TICKET, ID_TRACTOR, SLOT_EXAMPLE, TS, TS2,
+from app.core.common import (ID_BOOKING, ID_FARMER, ID_GENERIC, ID_JOB, ID_TICKET, ID_TRACTOR, SLOT_EXAMPLE, TS2,
                              TS3, ErrorOut, GeoPoint, ResourceRef, SlotOption)
 from app.core.enums import (BookingState, ConfirmMethod, DisputeState, DowntimeReason, EvidenceKind, JobEventType, JobState,
                             LandUnit, ServiceCode, SyncDraftKind, SyncStatus)
@@ -298,3 +298,4 @@ class DisputePatch(Schema):
     resolution: str = F("Resolution note.")
     acres_agreed: Decimal | None = O("Agreed area (job then moves to VERIFIED).")
     hours_agreed: Decimal | None = O("Agreed hours.")
+    damage_paise: int | None = O("Agreed damage deduction (tool damage disputes; settled against the deposit).", ge=0)

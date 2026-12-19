@@ -5,6 +5,7 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from app import ai
+from app.config.integrations import tracked
 from app.core.db import SessionLocal
 from app.core.enums import CallbackReason, OutboxState
 from app.core.timeutil import utcnow
@@ -27,7 +28,8 @@ async def send_one(db, wa) -> bool:
     if m is None:
         return False
     try:
-        m.provider_msg_id = await wa.send_text(m.to_phone, m.body)
+        async with tracked("whatsapp"):
+            m.provider_msg_id = await wa.send_text(m.to_phone, m.body)
         m.state, m.sent_at, m.last_error = OutboxState.sent, utcnow(), None
         m.attempts += 1
     except Exception as e:  # noqa: BLE001

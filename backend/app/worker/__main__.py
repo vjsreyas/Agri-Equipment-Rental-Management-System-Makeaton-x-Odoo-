@@ -14,8 +14,9 @@ from sqlalchemy import select, update
 from app import models_all  # noqa: F401
 from app.core.db import SessionLocal
 from app.core.enums import QueueJobState
+from app.core.jobqueue import enqueue
 from app.core.models import JobQueue
-from app.core.timeutil import utcnow
+from app.core.timeutil import ist_today, utcnow
 from app.notify.sender import send_outbox
 from app.worker.handlers import HANDLERS, ON_FINAL_FAILURE
 
@@ -52,6 +53,12 @@ async def run_one() -> bool:
     return True
 
 
+async def enqueue_scan(kind: str) -> None:
+    async with SessionLocal() as db:
+        await enqueue(db, kind, {}, dedupe_key=f"{kind}:{ist_today().isoformat()}:{utcnow().hour}")
+        await db.commit()
+
+
 async def loop(stop: asyncio.Event):
     while not stop.is_set():
         try:
@@ -67,7 +74,10 @@ async def main():
     stop = asyncio.Event()
     scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
     scheduler.add_job(send_outbox, "interval", seconds=2, id="send_outbox", max_instances=1, coalesce=True)
-    # tool_overdue_scan, dues_reminders, service_due_scan are registered in phase 3.
+    # Timed scans go through the same job_queue (retry cap, visible failed state); dedupe key = one per period.
+    for kind, trigger in (("tool_overdue_scan", {"hour": 8, "minute": 0}), ("dues_reminders", {"hour": 10, "minute": 0}),
+                          ("service_due_scan", {"minute": 5})):
+        scheduler.add_job(enqueue_scan, "cron", args=[kind], id=kind, **trigger)
     scheduler.start()
     log.info("worker %s started", WORKER_ID)
     await loop(stop)

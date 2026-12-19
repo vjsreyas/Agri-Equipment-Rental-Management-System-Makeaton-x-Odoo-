@@ -233,3 +233,17 @@ class HealthOut(Schema):
     model_config = ex({"status": "ok", "db": True})
     status: str = F("'ok' or 'degraded'.")
     db: bool | None = O("Database reachable (ready only).")
+
+
+class JobQueueOut(Schema):
+    """Background job. `failed` = retries exhausted (visible, never retried silently again)."""
+    model_config = ex({"id": ID_GENERIC, "kind": "process_inbound", "state": "failed", "attempts": 5, "max_attempts": 5,
+                       "last_error": "STT provider timeout", "run_at": TS, "created_at": TS})
+    id: UUID = F("Job id.")
+    kind: str = F("Job kind (process_inbound, promote_waitlist, straw_reaper_prompt, ...).")
+    state: en.QueueJobState = F("pending | running | done | failed.")
+    attempts: int = F("Attempts so far.")
+    max_attempts: int = F("Retry cap.")
+    last_error: str | None = O("Last error message.")
+    run_at: datetime = F("Next run time (backoff).")
+    created_at: datetime = F("Queued at.")
