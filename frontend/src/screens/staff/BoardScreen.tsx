@@ -1,12 +1,12 @@
 import { useMemo, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
+import { CalendarX, ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react';
 import { useApi, useApiMutation } from '../../api/hooks';
 import { ServiceName, useEnums, useSurge } from '../../api/shared';
 import { useAuth } from '../../auth/AuthContext';
 import { useI18n } from '../../i18n';
 import { addDays, displayTimezone as displayTz, localDate, localToInstant, useFmt } from '../../lib/format';
-import { Button, Drawer, Modal, StatusTag } from '../../components/ui';
+import { Button, Drawer, EmptyState, Modal, PageHeader, SidePane, StatusTag } from '../../components/ui';
 import { Input, Label, QueryState, Select, Textarea, Toggle, useToast } from '../../components/kit';
 import type { S } from '../../api/client';
 
@@ -25,7 +25,14 @@ function blockClass(b: Block): string {
 
 const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 
+function usePane(name: string, def = true): [boolean, () => void] {
+  const key = `dharti.pane.board.${name}`;
+  const [open, setOpen] = useState(() => { try { const v = localStorage.getItem(key); return v == null ? def : v === '1'; } catch { return def; } });
+  return [open, () => setOpen((o) => { try { localStorage.setItem(key, o ? '0' : '1'); } catch { /* ignore */ } return !o; })];
+}
+
 export function BoardScreen() {
+  const [paneOpen, togglePane] = usePane('filters');
   const { t, e } = useI18n();
   const fmt = useFmt();
   const { can } = useAuth();
@@ -88,79 +95,98 @@ export function BoardScreen() {
 
   const allKinds = enums.data?.resource_kinds ?? [];
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[22px] font-bold text-[#141E19] tracking-tight">{t('board.title')}</h1>
-        <div className="inline-flex items-center bg-white border border-[#E2E7E1] rounded-lg p-0.5 text-[12.5px]">
-          <button type="button" aria-label={t('board.prev')} onClick={() => setParam('day', addDays(day, -1))} className="px-2 py-1.5 cursor-pointer"><ChevronLeft className="w-4 h-4" /></button>
-          <span className="px-3 py-1.5 font-medium">{fmt.dayTitle(day)}</span>
-          <button type="button" aria-label={t('board.next')} onClick={() => setParam('day', addDays(day, 1))} className="px-2 py-1.5 cursor-pointer"><ChevronRight className="w-4 h-4" /></button>
-          <button type="button" onClick={() => setParam('day', null)} className="px-3 py-1.5 rounded-md bg-[#F1F5F3] font-medium cursor-pointer">{t('board.today')}</button>
-        </div>
-      </div>
+  const rows = board.data?.rows ?? [];
+  const legend = (
+    <div className="p-4 space-y-2 text-[12px] text-[#4B5563]">
+      <div className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">{t('board.legend.attention')}</div>
+      {[
+        ['bg-[#3B82F6]', e('booking_state', 'in_progress')],
+        ['bg-[#2E7D4F]', e('booking_state', 'confirmed')],
+        ['bg-[#F59E0B]', t('board.legend.travel')],
+        ['bg-[#DC2626]', `${t('board.legend.maintenance')} / ${t('board.legend.attention')}`],
+        ['bg-[#CBD5E1]', `${t('board.legend.leave')} / ${t('board.legend.away')}`],
+      ].map(([c, l]) => (
+        <div key={l} className="flex items-center gap-2 min-w-0"><span className={`w-2.5 h-2.5 rounded-full shrink-0 ${c}`} /><span className="break-words min-w-0">{l}</span></div>
+      ))}
+    </div>
+  );
+  const usedPct = (row: S<'BoardRow'>) => {
+    if (span == null || span <= 0) return null;
+    let m = 0;
+    for (const b of row.blocks) { const q = pos(b); if (q && b.kind === 'job') m += (q.width / 100) * span; }
+    return Math.min(100, Math.round((m / span) * 100));
+  };
+  const hasBlocks = rows.some((r) => r.blocks.some((b) => pos(b)));
+  const gridMin = 200 + Math.max(hours.length, 1) * 90;
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {surge && (
-          <div className={`xl:col-span-3 border rounded-xl px-4 py-3 flex items-center justify-between gap-3 ${surge.enabled ? 'bg-[#EBF7EF] border-[#BBF7D0]' : 'bg-white border-[#E2E7E1]'}`}>
-            <div>
-              <div className="text-[13px] font-semibold text-[#141E19]">{t('surge.label')}: {surge.enabled ? t('surge.on') : t('surge.off')}</div>
-              {surge.trigger_note && <div className="text-[11.5px] text-[#4E5D55]">{surge.trigger_note}</div>}
+  return (
+    <div>
+      <PageHeader
+        title={t('board.title')}
+        actions={
+          <>
+            <div className="inline-flex items-center bg-white border border-[#E5E7EB] rounded-lg p-0.5 text-[12.5px]">
+              <button type="button" aria-label={t('board.prev')} onClick={() => setParam('day', addDays(day, -1))} className="px-2 py-1.5 cursor-pointer"><ChevronLeft className="w-4 h-4" /></button>
+              <span className="px-3 py-1.5 font-medium">{fmt.dayTitle(day)}</span>
+              <button type="button" aria-label={t('board.next')} onClick={() => setParam('day', addDays(day, 1))} className="px-2 py-1.5 cursor-pointer"><ChevronRight className="w-4 h-4" /></button>
+              <button type="button" onClick={() => setParam('day', null)} className="px-3 py-1.5 rounded-md bg-[#F3F4F6] font-medium cursor-pointer">{t('board.today')}</button>
             </div>
-            <Toggle on={surge.enabled} disabled={!can('surge.toggle') || pending} onChange={() => setSurge(!surge.enabled)} label={t('surge.toggle')} />
-          </div>
-        )}
-        <div className="xl:col-span-9 bg-white border border-[#E2E7E1] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[12px]">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[#718077]">{t('board.kinds')}:</span>
-            {allKinds.map((k) => {
-              const on = kinds.includes(k);
-              return (
-                <button key={k} type="button" onClick={() => setKinds(on ? kinds.filter((x) => x !== k) : [...kinds, k])}
-                  className={`px-2.5 py-1 rounded-full border text-[11.5px] font-medium cursor-pointer ${on ? 'bg-[#163F2E] text-white border-[#163F2E]' : 'bg-white text-[#4E5D55] border-[#D5DDD7]'}`}>
-                  {e('resource_kind', k)} {board.data && `(${board.data.rows.filter((r) => r.resource.kind === k).length || ''})`}
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-2">
             {can('bookings.manage') && <Button variant="primary" size="sm" onClick={() => setLeaveOpen(true)}><Plus className="w-3.5 h-3.5" /> {t('board.leave')}</Button>}
             <Button size="sm" onClick={() => board.refetch()}><RefreshCw className="w-3.5 h-3.5" /> {t('common.refresh')}</Button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      <section className="bg-white border border-[#E2E7E1] rounded-xl overflow-hidden">
+      <div className="flex flex-col xl:flex-row gap-4 items-start">
+      <section className="min-w-0 w-full xl:flex-1 bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
         <QueryState q={board}>
+          {rows.length === 0 ? (
+            kinds.length > 0 ? (
+              <EmptyState icon={CalendarX} title={t('l2.board.noMatch.title')} description={t('l2.board.noMatch.hint')}
+                action={<Button size="sm" onClick={() => setKinds([])}>{t('l2.board.clear')}</Button>} />
+            ) : (
+              <EmptyState icon={CalendarX} title={t('l2.board.empty.title')} description={t('l2.board.empty.hint')} />
+            )
+          ) : (
+          <>
+          {!hasBlocks && <EmptyState compact icon={CalendarX} title={t('l2.board.noBookings.title')} description={t('l2.board.noBookings.hint')} />}
           <div className="overflow-x-auto scrollbar-thin">
-            <div className="min-w-[900px]" data-testid="board-grid">
-              <div className="flex border-b border-[#E2E7E1]">
-                <div className="w-[200px] shrink-0 border-r border-[#E2E7E1]" />
+            <div style={{ minWidth: gridMin }} data-testid="board-grid">
+              <div className="flex border-b border-[#E5E7EB]">
+                <div className="w-[200px] shrink-0 border-r border-[#E5E7EB]" />
                 <div className="flex-1 relative flex pt-5 pb-2">
                   {hours.map((h) => (
-                    <div key={h} className="flex-1 text-[11px] font-mono text-[#718077] pl-1">{String(Math.floor(h / 60)).padStart(2, '0')}:{String(h % 60).padStart(2, '0')}</div>
+                    <div key={h} className="flex-1 text-[11px] font-mono text-[#6B7280] pl-1">{String(Math.floor(h / 60)).padStart(2, '0')}:{String(h % 60).padStart(2, '0')}</div>
                   ))}
                   {nowPct != null && (
-                    <div className="absolute top-0.5 -translate-x-1/2 bg-[#163F2E] text-white text-[10px] font-semibold px-2 py-0.5 rounded whitespace-nowrap" style={{ left: `${nowPct}%` }}>
+                    <div className="absolute top-0.5 -translate-x-1/2 bg-[#17452C] text-white text-[10px] font-semibold px-2 py-0.5 rounded whitespace-nowrap" style={{ left: `${nowPct}%` }}>
                       {t('board.now')} {fmt.time(new Date().toISOString())}
                     </div>
                   )}
                 </div>
               </div>
-              {groups.map(([kind, rows]) => (
+              {groups.map(([kind, krows]) => (
                 <div key={kind}>
-                  <div className="px-3 py-1.5 bg-[#F7F9F6] border-b border-[#E2E7E1] text-[11px] font-bold tracking-wider text-[#4E5D55] uppercase">{e('resource_kind', kind)}</div>
-                  {rows.map((row) => (
-                    <div key={row.resource.id} className="flex border-b border-[#E2E7E1] min-h-[44px]">
-                      <div className="w-[200px] shrink-0 px-3 py-2 border-r border-[#E2E7E1] text-[12px] font-medium text-[#141E19] flex items-center justify-between gap-2">
-                        <span className="truncate">{row.resource.code} · {row.resource.name}</span>
+                  <div className="px-3 py-1.5 bg-[#F9FAFB] border-b border-[#E5E7EB] text-[11px] font-bold tracking-wider text-[#4B5563] uppercase">{e('resource_kind', kind)}</div>
+                  {krows.map((row) => (
+                    <div key={row.resource.id} className="flex border-b border-[#E5E7EB] min-h-[44px]">
+                      <div className="w-[200px] shrink-0 px-3 py-2 border-r border-[#E5E7EB] text-[12px] font-medium text-[#111827] flex items-center justify-between gap-2">
+                        <span className="min-w-0">
+                          <span className="block truncate">{row.resource.code} · {row.resource.name}</span>
+                          {usedPct(row) != null && (
+                            <span className="mt-1 flex items-center gap-1.5" title={t('l2.board.capacity', { v: usedPct(row)! })}>
+                              <span className="h-1 flex-1 rounded-full bg-[#E5E7EB] overflow-hidden"><span className="block h-full bg-[#2E7D4F]" style={{ width: `${usedPct(row)}%` }} /></span>
+                              <span className="text-[10.5px] font-mono text-[#6B7280]">{usedPct(row)}%</span>
+                            </span>
+                          )}
+                        </span>
                         {row.status !== 'active' && <StatusTag label={e('resource_status', row.status)} tone="red" />}
                       </div>
                       <div className="flex-1 relative" onDragOver={(ev) => can('bookings.manage') && ev.preventDefault()} onDrop={(ev) => onDrop(ev, row)}>
                         <div className="absolute inset-0 flex pointer-events-none">
-                          {hours.map((h) => <div key={h} className="flex-1 border-r border-[#F1F4F0]" />)}
+                          {hours.map((h) => <div key={h} className="flex-1 border-r border-[#F3F4F6]" />)}
                         </div>
-                        {nowPct != null && <div className="absolute top-0 bottom-0 w-px border-l border-dashed border-[#163F2E] z-10 pointer-events-none" style={{ left: `${nowPct}%` }} />}
+                        {nowPct != null && <div className="absolute top-0 bottom-0 w-px border-l border-dashed border-[#17452C] z-10 pointer-events-none" style={{ left: `${nowPct}%` }} />}
                         {row.blocks.map((b) => {
                           const p = pos(b);
                           if (!p) return null;
@@ -194,15 +220,40 @@ export function BoardScreen() {
               ))}
             </div>
           </div>
-          <div className="px-4 py-2.5 bg-[#FAFBF9] border-t border-[#E2E7E1] flex flex-wrap items-center justify-center gap-5 text-[11.5px] text-[#4E5D55]">
-            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6]" /> {e('booking_state', 'in_progress')}</span>
-            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#22A06B]" /> {e('booking_state', 'confirmed')}</span>
-            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" /> {t('board.legend.travel')}</span>
-            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#DC2626]" /> {t('board.legend.maintenance')} / {t('board.legend.attention')}</span>
-            <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-[#CBD5E1]" /> {t('board.legend.leave')} / {t('board.legend.away')}</span>
-          </div>
+          </>
+          )}
         </QueryState>
       </section>
+
+      <SidePane open={paneOpen} onToggle={togglePane} title={t('l2.board.panel')} width="xl:w-[280px] w-full" closeLabel={t('common.close')} openLabel={t('common.open')}>
+        <div className="p-4 space-y-4 border-b border-[#E5E7EB]">
+          {surge && (
+            <div className={`border rounded-lg px-3 py-2.5 flex items-center justify-between gap-3 ${surge.enabled ? 'bg-[#EBF7EF] border-[#BBF7D0]' : 'bg-white border-[#E5E7EB]'}`}>
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold text-[#111827]">{t('surge.label')}: {surge.enabled ? t('surge.on') : t('surge.off')}</div>
+                {surge.trigger_note && <div className="text-[11.5px] text-[#4B5563] break-words">{surge.trigger_note}</div>}
+              </div>
+              <Toggle on={surge.enabled} disabled={!can('surge.toggle') || pending} onChange={() => setSurge(!surge.enabled)} label={t('surge.toggle')} />
+            </div>
+          )}
+          {allKinds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              <span className="text-[#6B7280] w-full">{t('board.kinds')}</span>
+              {allKinds.map((k) => {
+                const on = kinds.includes(k);
+                return (
+                  <button key={k} type="button" onClick={() => setKinds(on ? kinds.filter((x) => x !== k) : [...kinds, k])}
+                    className={`px-2.5 py-1 rounded-full border text-[11.5px] font-medium cursor-pointer ${on ? 'bg-[#17452C] text-white border-[#17452C]' : 'bg-white text-[#4B5563] border-[#D1D5DB]'}`}>
+                    {e('resource_kind', k)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        {legend}
+      </SidePane>
+      </div>
 
       {bookingId && <BookingDrawer id={bookingId} onClose={() => setParam('booking', null)} />}
       {drop && <RescheduleDialog {...drop} onClose={() => setDrop(null)} />}
@@ -229,13 +280,13 @@ function BookingDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               {b.needs_attention && <StatusTag label={b.attention_reason ?? t('board.legend.attention')} tone="red" />}
             </div>
             <dl className="grid grid-cols-3 gap-2">
-              <dt className="text-[#718077]">{t('inbox.field.service')}</dt><dd className="col-span-2"><ServiceName code={b.service_code} /> · {fmt.acres(b.acres)}</dd>
-              <dt className="text-[#718077]">{t('board.window')}</dt><dd className="col-span-2">{fmt.dateTime(b.job_start)} – {fmt.time(b.job_end)}</dd>
-              <dt className="text-[#718077]">{t('board.reserved')}</dt><dd className="col-span-2">{fmt.dateTime(b.reserved_from)} – {fmt.time(b.reserved_to)}</dd>
-              <dt className="text-[#718077]">{t('board.resources')}</dt>
+              <dt className="text-[#6B7280]">{t('inbox.field.service')}</dt><dd className="col-span-2"><ServiceName code={b.service_code} /> · {fmt.acres(b.acres)}</dd>
+              <dt className="text-[#6B7280]">{t('board.window')}</dt><dd className="col-span-2">{fmt.dateTime(b.job_start)} – {fmt.time(b.job_end)}</dd>
+              <dt className="text-[#6B7280]">{t('board.reserved')}</dt><dd className="col-span-2">{fmt.dateTime(b.reserved_from)} – {fmt.time(b.reserved_to)}</dd>
+              <dt className="text-[#6B7280]">{t('board.resources')}</dt>
               <dd className="col-span-2">{b.resources.map((r) => <div key={r.id}>{e('resource_kind', r.kind)}: {r.code} · {r.name}</div>)}</dd>
-              {b.quote && (<><dt className="text-[#718077]">{t('slots.price')}</dt><dd className="col-span-2 font-mono">{fmt.money(b.quote.estimated_paise)}</dd></>)}
-              {b.queue_position != null && (<><dt className="text-[#718077]">{t('nav.queue')}</dt><dd className="col-span-2">{t('queue.position', { v: b.queue_position })}</dd></>)}
+              {b.quote && (<><dt className="text-[#6B7280]">{t('slots.price')}</dt><dd className="col-span-2 font-mono">{fmt.money(b.quote.estimated_paise)}</dd></>)}
+              {b.queue_position != null && (<><dt className="text-[#6B7280]">{t('nav.queue')}</dt><dd className="col-span-2">{t('queue.position', { v: b.queue_position })}</dd></>)}
             </dl>
             {can('bookings.manage') && (
               <div className="flex flex-wrap gap-2">

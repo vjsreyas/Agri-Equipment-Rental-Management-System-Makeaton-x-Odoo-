@@ -23,7 +23,7 @@ from app.core.security import STAFF, require
 from app.intake import service
 from app.farmers.models import Farmer
 from app.intake.models import CallbackTask, InboundEvent, Request
-from app.intake.schemas import (AskFarmerIn, CallbackOut, CallbackPatch, InboxItem, MergeIn, MissedCallIn, MissedCallSimIn,
+from app.intake.schemas import (AskFarmerIn, CallbackOut, ChatMessage, ChatThread, CallbackPatch, InboxItem, MergeIn, MissedCallIn, MissedCallSimIn,
                                 RejectIn, RequestCreate, RequestOut, RequestPatch, VoiceWebhookIn, WebhookAck, WhatsAppWebhookIn)
 
 router = APIRouter(tags=["intake"])
@@ -38,6 +38,45 @@ async def inbox(village_id: uuid.UUID | None = None, service_code: ServiceCode |
     items, nxt = await service.inbox_page(db, village_id=village_id, service_code=service_code, source=source, state=state,
                                           urgent=urgent, cursor=cursor, limit=limit)
     return {"items": items, "next_cursor": nxt}
+
+
+@router.get("/chats", response_model=Page(ChatThread), summary="WhatsApp threads, latest first (both directions)")
+async def chats(q: str | None = None, limit: int = Query(100, le=300), db: AsyncSession = Depends(get_db), _=Depends(STAFF_DEP)):
+    from sqlalchemy import text
+    rows = (await db.execute(text("""
+        WITH m AS (
+            SELECT phone, received_at AS at, coalesce(transcript, payload->'text'->>'body') AS txt, 'in' AS dir
+              FROM inbound_event WHERE phone IS NOT NULL AND source IN ('whatsapp_text', 'whatsapp_voice', 'missed_call')
+            UNION ALL
+            SELECT to_phone, coalesce(sent_at, created_at), body, 'out' FROM outbox_message)
+        SELECT * FROM (
+            SELECT DISTINCT ON (m.phone) m.phone, m.at, m.txt, m.dir, count(*) OVER (PARTITION BY m.phone) AS n, f.id AS fid, f.name
+              FROM m LEFT JOIN farmer f ON f.phone = m.phone
+             WHERE (CAST(:q AS text) IS NULL OR m.phone ILIKE '%' || CAST(:q AS text) || '%' OR f.name ILIKE '%' || CAST(:q AS text) || '%')
+             ORDER BY m.phone, m.at DESC) t
+        ORDER BY at DESC LIMIT :lim"""), {"q": q, "lim": limit})).all()
+    return {"items": [{"phone": r.phone, "farmer_id": r.fid, "farmer_name": r.name, "last_at": r.at, "last_text": r.txt,
+                       "last_direction": r.dir, "message_count": r.n} for r in rows], "next_cursor": None}
+
+
+@router.get("/chats/{phone}", response_model=Page(ChatMessage), summary="One WhatsApp thread, oldest first, voice notes with transcript")
+async def chat_thread(phone: str, limit: int = Query(300, le=500), db: AsyncSession = Depends(get_db), _=Depends(STAFF_DEP)):
+    from app.core import storage
+    from app.notify.models import OutboxMessage
+    evs = (await db.execute(select(InboundEvent).where(InboundEvent.phone == phone).order_by(InboundEvent.received_at.desc())
+                            .limit(limit))).scalars().all()
+    reqs = {r.event_id: r for r in (await db.execute(select(Request).where(Request.event_id.in_([e.id for e in evs])))).scalars()} if evs else {}
+    outs = (await db.execute(select(OutboxMessage).where(OutboxMessage.to_phone == phone).order_by(OutboxMessage.created_at.desc())
+                             .limit(limit))).scalars().all()
+    items = [{"id": e.id, "direction": "in", "kind": e.source.value, "at": e.received_at,
+              "text": (e.payload.get("text") or {}).get("body") if isinstance(e.payload, dict) else None,
+              "transcript": e.transcript or (reqs[e.id].transcript if e.id in reqs and e.source == InboundSource.whatsapp_voice else None),
+              "media_url": storage.get_url(e.media_key, 60) if e.media_key else None,
+              "request_ref": reqs[e.id].ref if e.id in reqs else None, "state": e.status.value} for e in evs]
+    items += [{"id": o.id, "direction": "out", "kind": o.template.value, "at": o.sent_at or o.created_at, "text": o.body,
+               "transcript": None, "media_url": None, "request_ref": None, "state": o.state.value} for o in outs]
+    items.sort(key=lambda x: x["at"])
+    return {"items": items[-limit:], "next_cursor": None}
 
 
 @router.post("/requests", response_model=RequestOut, status_code=201, summary="Manual entry (walk-in / phone), incl. group requests")

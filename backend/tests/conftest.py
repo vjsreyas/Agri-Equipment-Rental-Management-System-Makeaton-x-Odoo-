@@ -35,3 +35,9 @@ async def client(owner_db):
     from app.main import app
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def _pin_public_urls(monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "public_web_url", "")

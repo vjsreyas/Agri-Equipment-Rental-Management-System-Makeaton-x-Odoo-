@@ -1,8 +1,8 @@
 @import "tailwindcss";
-@import "@fontsource/plus-jakarta-sans/400.css";
-@import "@fontsource/plus-jakarta-sans/500.css";
-@import "@fontsource/plus-jakarta-sans/600.css";
-@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
 @import "@fontsource/noto-sans-devanagari/400.css";
 @import "@fontsource/noto-sans-devanagari/500.css";
 @import "@fontsource/noto-sans-devanagari/600.css";
@@ -11,64 +11,45 @@
 @import "@fontsource/jetbrains-mono/500.css";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --font-devanagari: "Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif;
+  --font-devanagari: "Noto Sans Devanagari", "Inter", sans-serif;
 
-  --color-forest-950: #0E291E;
-  --color-forest-900: #163F2E;
-  --color-forest-800: #1B4D38;
-  --color-forest-700: #226046;
-  --color-forest-600: #2E7D5B;
-  --color-canvas: #F7F9F6;
+  --color-brand: #2E7D4F;
+  --color-action: #17452C;
+  --color-sidebar: #FAFAFA;
+  --color-sidebar-active: #F3F4F6;
+  --color-line: #E5E7EB;
+  --color-line-strong: #D1D5DB;
+  --color-ink: #111827;
+  --color-ink-muted: #4B5563;
+  --color-ink-subtle: #6B7280;
+  --color-canvas: #F9FAFB;
   --color-surface: #FFFFFF;
-  --color-surface-subtle: #F1F4F0;
-  --color-line: #E2E7E1;
-  --color-line-strong: #CBD4CA;
-  --color-ink: #141E19;
-  --color-ink-muted: #4E5D55;
-  --color-ink-subtle: #718077;
+  --color-success-bg: #ECFDF5;
+  --color-warning-bg: #FFFBEB;
+  --color-danger-bg: #FEF2F2;
+  --color-info-bg: #EFF6FF;
 }
 
 @layer base {
   html,
   body {
     font-family: var(--font-sans);
-    background-color: var(--color-canvas);
+    background-color: #FFFFFF;
     color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled) {
+    cursor: pointer;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
-}
-
-.sidebar-active-notch {
-  position: relative;
-  background-color: #F7F9F6;
-  color: #163F2E;
-  border-top-left-radius: 9999px;
-  border-bottom-left-radius: 9999px;
-}
-
-.sidebar-active-notch::before,
-.sidebar-active-notch::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-}
-
-.sidebar-active-notch::before {
-  top: -14px;
-  background: radial-gradient(circle at 0 0, transparent 14px, #F7F9F6 14.5px);
-}
-
-.sidebar-active-notch::after {
-  bottom: -14px;
-  background: radial-gradient(circle at 0 100%, transparent 14px, #F7F9F6 14.5px);
 }
 
 .hatch-amber {
@@ -104,23 +85,50 @@
 .hatch-slate {
   background-image: repeating-linear-gradient(
     -45deg,
-    #F1F5F3,
-    #F1F5F3 5px,
-    #E2E8E5 5px,
-    #E2E8E5 10px
+    #F3F4F6,
+    #F3F4F6 5px,
+    #E5E7EB 5px,
+    #E5E7EB 10px
   );
 }
 
-.scrollbar-thin::-webkit-scrollbar {
+/* Scrollbars: thin, soft green, no track. Applies everywhere. */
+html {
+  scroll-behavior: smooth;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #B7D7C3 transparent;
+}
+*::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-
-.scrollbar-thin::-webkit-scrollbar-track {
+*::-webkit-scrollbar-track {
   background: transparent;
 }
-
-.scrollbar-thin::-webkit-scrollbar-thumb {
-  background: #CBD4CA;
+*::-webkit-scrollbar-thumb {
+  background: #B7D7C3;
   border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #7FB894;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.scrollbar-thin,
+[class*="overflow-y-auto"],
+[class*="overflow-auto"],
+[class*="overflow-x-auto"] {
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.fade-label {
+  transition: opacity 180ms ease;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  html, .scrollbar-thin { scroll-behavior: auto; }
 }

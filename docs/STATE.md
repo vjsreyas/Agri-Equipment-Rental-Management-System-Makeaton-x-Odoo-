@@ -4,7 +4,7 @@
 Schema, auth, settings, farmers/fields, manual requests, scheduling (confirm_booking, board, queue, surge, leave), SSE, idempotency, insert-only tables, AT-06..AT-10.
 
 ## Phase 2 (done, NOT committed): intake, AI, messaging, worker
-- **Adapters** `app/ai/`: `SpeechToText` (fake, sarvam, whisper, gemini), `Extractor` (fake, anthropic, openai), `WhatsApp` (fake, cloud). `AI_MODE=fake|live`. LLM output is validated by `parse_extraction` (strict schema, extra keys rejected); invalid output or unknown service gives a `needs_review` request with nothing guessed.
+- **Adapters** `app/ai/`: `SpeechToText` (fake, whisper, gemini), `Extractor` (fake, anthropic, openai), `WhatsApp` (fake, cloud). `AI_MODE=fake|live`. LLM output is validated by `parse_extraction` (strict schema, extra keys rejected); invalid output or unknown service gives a `needs_review` request with nothing guessed.
 - **Webhooks** (`intake/router.py`): WhatsApp verifies `X-Hub-Signature-256` on the raw body; missed-call verifies `X-Webhook-Secret`. Both insert `inbound_event` (unique source + provider id), enqueue `process_inbound`, return 200. Bad signature = 401, nothing stored.
 - **Worker** (`app/worker`): `job_queue` with FOR UPDATE SKIP LOCKED, retry with backoff, final-failure hook marks the event failed. APScheduler runs `send_outbox` every 2 s (`notify/sender.py`, 5 attempts, then `outbox_failed` callback).
 - **process_inbound** (`intake/service.py`): download media, store in MinIO (`voice_note/YYYY/MM/DD/<event>.ogg`), ffmpeg (live only), STT, extract, validate, match farmer by phone, draft request (acres via `district_land_unit`), queue fixed Hindi ack. Missed call = callback task + Hindi "we'll call back", never a booking.
@@ -46,3 +46,10 @@ Schema, auth, settings, farmers/fields, manual requests, scheduling (confirm_boo
 - **Verified:** typecheck and build clean, every Phase B list endpoint returns 200 for the owner.
 - **Phase C notes:** no fuel/diesel log in `/op` (removed from the API, see CHANGELOG-API). No OCR endpoint exists, so the operator types the meter value and the photo is the evidence. `bill_url`, `public_queue_url` and snapshot `url` from the API point at the API origin; the pages live at `/p/...` on the web origin, so serve the web app behind the same host (or add a web base URL setting later).
 - **Phase C files:** `src/screens/public/*`, `src/screens/op/OpApp.tsx`, `src/lib/offline.ts`, `public/sw.js`, `public/manifest.webmanifest`. New dep: `qrcode`.
+
+## WhatsApp automation (done, NOT committed)
+- Onboarding on WhatsApp (name, village by number), simplified extraction (English notes + machine), automatic booking with numbered slot options, `wa_conversation` table + `inbound_event.transcript` (migration 0006).
+- `/chats` + `/chats/{phone}` and a WhatsApp-style Chats screen (voice note player, transcript under it, toggle button).
+- Invoice sends the bill link; public bill has "pay cash to operator" (`POST /p/bill/{token}/cash`).
+- Frontend: global thin green scrollbars + smooth scroll, sidebar collapse animates width with fading labels, Inbox list/slot panels sticky and sized to the viewport, Inbox detail shows notes + assigned machine instead of the field-by-field extraction.
+- Tests: `tests/test_whatsapp_flow.py` (onboarding, auto-confirm, slot offer, no double booking, chats); intake tests updated for registered numbers.

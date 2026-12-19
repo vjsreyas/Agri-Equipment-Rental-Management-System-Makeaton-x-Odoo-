@@ -10,6 +10,7 @@ from app.analytics.schemas import (AnalyticsTodayOut, CollectionsOut, FleetAnaly
                                    ShareIn, ShareOut, SnapshotOut, SseEvent, TodayOut)
 from app.audit.service import emit
 from app.billing import public
+from app.core.common import OkOut
 from app.core.db import get_db
 from app.core.enums import AnalyticsRange, ErrorCode, ExportView, Role, ServiceCode, SseChannel, TemplateKey
 from app.core.errors import AppError, not_found
@@ -101,6 +102,25 @@ async def bill(token: str, db: AsyncSession = Depends(get_db)):
 async def bill_pdf(token: str, db: AsyncSession = Depends(get_db)):
     data = await public.bill(db, token)
     return Response(public.render_pdf(data), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="bill.pdf"'})
+
+
+@public_router.post("/p/bill/{token}/cash", response_model=OkOut,
+                    summary="Farmer chooses to pay cash to the operator (staff records the payment when collected)")
+async def bill_cash(token: str, db: AsyncSession = Depends(get_db)):
+    import uuid as _u
+    from app.farmers.models import Farmer
+    from app.notify.templates import inr
+    b = await public.bill(db, token)
+    fid = verify(token).get("f")
+    if not fid:
+        from app.billing.models import Invoice
+        fid = str((await db.get(Invoice, _u.UUID(verify(token)["i"]))).farmer_id)
+    farmer = await db.get(Farmer, _u.UUID(fid))
+    await emit(db, None, "payment.cash_promised", "farmer", farmer.id, channels=(SseChannel.jobs,),
+               data={"farmer": farmer.name, "amount_paise": b["balance_paise"]})
+    await queue_message(db, farmer.phone, TemplateKey.cash_noted, {"amount": inr(max(b["balance_paise"], 0))}, farmer.id,
+                        dedupe_key=f"cash_noted:{farmer.id}:{b['balance_paise']}")
+    return {"ok": True}
 
 
 @public_router.get("/p/queue/{token}", response_model=PublicQueueOut, summary="Public queue page in surge mode (masked names)")

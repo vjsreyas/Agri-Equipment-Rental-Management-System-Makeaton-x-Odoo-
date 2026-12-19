@@ -317,6 +317,10 @@ class TemplateKey(StrEnum):
     tool_overdue = "tool_overdue"
     weather_hold = "weather_hold"
     owner_snapshot = "owner_snapshot"
+    onboard_details = "onboard_details"
+    slot_options = "slot_options"
+    invalid_choice = "invalid_choice"
+    cash_noted = "cash_noted"
 
 
 class MediaPurpose(StrEnum):

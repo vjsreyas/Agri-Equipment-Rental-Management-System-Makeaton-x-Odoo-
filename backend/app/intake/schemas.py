@@ -213,3 +213,30 @@ class InboundEventOut(Schema):
     received_at: datetime = F("Received at.")
     status: InboundStatus = F("Processing status.")
     error: str | None = O("Last processing error.")
+
+
+class ChatThread(Schema):
+    model_config = ex({"phone": "+919826012345", "farmer_id": ID_FARMER, "farmer_name": "Ramu Patel", "last_at": TS,
+                       "last_text": "कल सीड ड्रिल चाहिए", "last_direction": "in", "message_count": 7})
+    phone: str = F("Farmer WhatsApp number (thread key).")
+    farmer_id: UUID | None = O("Registered farmer, if any.")
+    farmer_name: str | None = O("Farmer name.")
+    last_at: datetime = F("Time of the latest message in either direction.")
+    last_text: str | None = O("Latest message text or voice transcript.")
+    last_direction: str = F("'in' (from farmer) or 'out' (sent by us).")
+    message_count: int = F("Messages in the thread.")
+
+
+class ChatMessage(Schema):
+    model_config = ex({"id": ID_EVENT, "direction": "in", "kind": "whatsapp_voice", "at": TS, "text": None,
+                       "transcript": "Rampur se bol raha hoon, kal seed drill chahiye.", "media_url": "http://localhost:9000/dharti/voice_note/a1.ogg",
+                       "request_ref": "AG-1042", "state": "linked"})
+    id: UUID = F("Inbound event id or outbox message id.")
+    direction: str = F("'in' (from farmer) or 'out' (sent by us).")
+    kind: str = F("Inbound source (whatsapp_text, whatsapp_voice, missed_call...) or outbound template key.")
+    at: datetime = F("Received or sent time.")
+    text: str | None = O("Text body (typed message or outbound message).")
+    transcript: str | None = O("Speech-to-text transcript for voice notes.")
+    media_url: str | None = O("Short-lived playback URL for voice notes.")
+    request_ref: str | None = O("Request created from this message.")
+    state: str = F("Inbound processing status or outbox delivery state.")

@@ -8,7 +8,7 @@ TEMPLATES: dict[T, str] = {
     T.waitlisted: "आपका अनुरोध ({ref}) कतार में है। मशीन खाली होते ही हम आपको सूचित करेंगे।",
     T.queue_position: "आप कतार में {position}वें स्थान पर हैं ({ref})।",
     T.operator_on_way: "ऑपरेटर {operator} रास्ते में हैं ({ref})। फ़ोन: {phone}",
-    T.completed_bill: "काम पूरा हुआ ({ref})। आपका बिल: {link}",
+    T.completed_bill: "काम पूरा हुआ ({ref})। बिल देखें और UPI से भुगतान करें, या नकद ऑपरेटर को दें: {link}",
     T.rescheduled: "आपकी बुकिंग ({ref}) का नया समय: {date}, {time_window}।",
     T.cancelled: "आपकी बुकिंग ({ref}) रद्द कर दी गई है। कारण: {reason}",
     T.otp: "काम की पुष्टि के लिए कोड: {otp} ({ref})। काम पूरा होने पर ही यह कोड ऑपरेटर को बताएं।",
@@ -21,6 +21,10 @@ TEMPLATES: dict[T, str] = {
     T.tool_overdue: "{tool} लौटाने में {days} दिन की देरी हो गई है। कृपया जल्द लौटाएं।",
     T.weather_hold: "खराब मौसम के कारण आपकी बुकिंग ({ref}) रोकी गई है। प्रस्तावित नया समय: {new_date}, {time_window}। मंज़ूर हो तो हमें बताएं।",
     T.owner_snapshot: "आपकी रिपोर्ट ({view}) तैयार है: {link}",
+    T.onboard_details: "नमस्ते! धरती एग्री रेंटल्स में आपका स्वागत है। पहली बार के लिए एक ही संदेश (लिखकर या वॉइस नोट) में बताएं: 1) कौन सी मशीन/औज़ार किराये पर चाहिए, 2) आपकी जगह (गाँव), 3) कौन सा खेत, 4) आपका नाम।",
+    T.slot_options: "{date} को मशीन खाली नहीं है ({ref})। ये समय खाली हैं, सिर्फ़ नंबर भेजें:\n{options}\n0 - हमें कॉल करें",
+    T.invalid_choice: "कृपया सूची में से सिर्फ़ नंबर भेजें:\n{options}",
+    T.cash_noted: "ठीक है, ₹{amount} नकद ऑपरेटर को दें। रसीद आपको WhatsApp पर मिलेगी।",
 }
 
 SERVICE_HI: dict[ServiceCode, str] = {
@@ -32,13 +36,46 @@ SERVICE_HI: dict[ServiceCode, str] = {
 }
 
 
+TEMPLATES_EN: dict[T, str] = {
+    T.ack: "We received your request ({ref}). It is not confirmed yet, our team will confirm soon.",
+    T.missed_call: "We got your call. We will call you back soon. Or send a voice note with what you need.",
+    T.clarify: "For your request ({ref}) please tell us: {question}",
+    T.confirmed: "Booking confirmed ({ref}): {service}, {date}, {time_window}. Operator: {operator}. Estimated cost: Rs {amount}. Send 1 to cancel.",
+    T.waitlisted: "Your request ({ref}) is in the queue. We will tell you as soon as a machine is free.",
+    T.queue_position: "You are number {position} in the queue ({ref}).",
+    T.operator_on_way: "Operator {operator} is on the way ({ref}). Phone: {phone}",
+    T.completed_bill: "Work done ({ref}). See the bill and pay by UPI, or give cash to the operator: {link}",
+    T.rescheduled: "New time for your booking ({ref}): {date}, {time_window}.",
+    T.cancelled: "Your booking ({ref}) is cancelled. Reason: {reason}",
+    T.otp: "Code to confirm the work: {otp} ({ref}). Tell this code to the operator only when the work is done.",
+    T.payment_received: "Received Rs {amount}, thank you. Balance: Rs {balance}.",
+    T.due_reminder: "Hello {name}, your balance is Rs {balance}. Please pay. Bill: {link}",
+    T.delay_notice: "Sorry, a machine breakdown will delay your booking ({ref}). We will share a new time soon.",
+    T.straw_reaper_offer: "Do not burn stubble after harvest. A straw reaper is available on {date} ({ref}). Send 1 to book.",
+    T.tool_due_reminder: "{tool} is due back on {date}. Please return it on time.",
+    T.tool_overdue: "{tool} is {days} days late. Please return it soon.",
+    T.weather_hold: "Your booking ({ref}) is on hold due to bad weather. Proposed new time: {new_date}, {time_window}. Tell us if this is OK.",
+    T.owner_snapshot: "Your report ({view}) is ready: {link}",
+    T.onboard_details: "Hello! Welcome to Dharti Agri Rentals. As this is your first time, please send ONE message (text or voice note) with: 1) the tool or machine you want to rent, 2) your location (village), 3) which field, 4) your name.",
+    T.slot_options: "No machine is free on {date} ({ref}). These times are free, send only the number:\n{options}\n0 - Call us",
+    T.invalid_choice: "Please send only a number from the list:\n{options}",
+    T.cash_noted: "OK, give Rs {amount} in cash to the operator. You will get the receipt on WhatsApp.",
+}
+SERVICE_EN: dict[str, str] = {ServiceCode.rotavator: "Tractor + Rotavator", ServiceCode.seed_drill: "Seed Drill",
+                              ServiceCode.combine: "Combine Harvester", ServiceCode.straw_reaper: "Straw Reaper",
+                              ServiceCode.small_tool: "Small tools"}
+
+
 def params_of(key: T) -> list[str]:
     import string
     return [f for _, f, _, _ in string.Formatter().parse(TEMPLATES[key]) if f]
 
 
-def render(key: T, params: dict) -> str:
-    return TEMPLATES[key].format(**{p: params.get(p, "") for p in params_of(key)})
+def render(key: T, params: dict, lang: str = "hi") -> str:
+    if lang == "en":
+        hi_to_en = {SERVICE_HI[c]: SERVICE_EN[c] for c in SERVICE_HI}
+        params = {k: hi_to_en.get(v, v) for k, v in params.items()}
+    return (TEMPLATES_EN if lang == "en" else TEMPLATES)[key].format(**{p: params.get(p, "") for p in params_of(key)})
 
 
 def inr(paise: int) -> str:

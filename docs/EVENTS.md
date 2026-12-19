@@ -27,5 +27,6 @@ Events are hints – refetch the entity. `data` keys listed are always present.
 | machine.breakdown / machine.released / service.due | fleet, board | resource | code | live |
 | weather_hold.created / weather_hold.approved | board | weather_hold | on_date, affected | live |
 | ledger.reversed / ledger.writeoff | jobs | ledger_entry / farmer | count / amount_paise | live |
+| payment.cash_promised | jobs | farmer | farmer, amount_paise | live |
 
 Every event above is also written to `audit_event` (insert-only) with actor, before/after and reason.

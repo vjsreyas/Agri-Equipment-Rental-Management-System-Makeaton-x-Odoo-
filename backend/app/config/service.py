@@ -20,6 +20,7 @@ DEFAULTS: dict[str, Any] = {
     "downtime_default_billable": False,
     "tax_rate_pct": 0.0,
     "upi_id": "dhartiagri@upi",
+    "farmer_language": "hi",
     "surge": {"enabled": False, "trigger_note": "100 mm rain advisory", "toggled_at": None, "toggled_by": None},
 }
 

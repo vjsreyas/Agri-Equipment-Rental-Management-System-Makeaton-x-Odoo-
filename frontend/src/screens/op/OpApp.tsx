@@ -1,3 +1,4 @@
+import { Tractor } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router';
 import { api, ApiError, newKey, setRealm, type S } from '../../api/client';
@@ -6,7 +7,8 @@ import { ServiceName } from '../../api/shared';
 import { useAuth, RequireAuth } from '../../auth/AuthContext';
 import { Field } from '../../components/data';
 import { Input, LangToggle, Select, Textarea, useToast } from '../../components/kit';
-import { Button, StatusTag } from '../../components/ui';
+import { ClipboardList } from 'lucide-react';
+import { Button, EmptyState, StatusTag } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import type { DictKey } from '../../i18n/dict';
 import { useFmt } from '../../lib/format';
@@ -34,16 +36,16 @@ function OpLogin() {
   const [err, setErr] = useState('');
   if (me?.role === 'operator') return <Navigate to="/op" replace />;
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-[#F5F7F4]">
-      <form className="w-full max-w-sm bg-white border border-[#E0E6DF] rounded-xl p-5 space-y-3" onSubmit={async (ev) => {
+    <div className="min-h-screen flex items-center justify-center p-4 bg-[#F9FAFB]">
+      <form className="w-full max-w-sm bg-white border border-[#E5E7EB] rounded-xl shadow-sm p-5 space-y-4" onSubmit={async (ev) => {
         ev.preventDefault();
         try { await operatorLogin(phone, pin); nav('/op'); } catch (e) { setErr(e instanceof ApiError ? e.message : String(e)); }
       }}>
-        <div className="flex justify-between"><h1 className="font-semibold">{t('op.login')}</h1><LangToggle /></div>
-        <Field label={t('b.phone')}><Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
-        <Field label="PIN"><Input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
+        <div className="flex justify-between items-center"><div className="flex items-center gap-2 text-[#17452C]"><Tractor className="w-6 h-6" /><h1 className="text-[18px] font-semibold">{t('op.login')}</h1></div><LangToggle /></div>
+        <Field label={t('b.phone')}><Input inputMode="tel" autoComplete="tel" className="py-3 text-[15px]" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+        <Field label="PIN"><Input type="password" inputMode="numeric" className="py-3 text-[15px] tracking-widest" value={pin} onChange={(e) => setPin(e.target.value)} /></Field>
         {err && <p className="text-[13px] text-[#991B1B]">{err}</p>}
-        <Button variant="primary" className="w-full" disabled={!phone || !pin}>{t('login.submit')}</Button>
+        <Button variant="primary" className="w-full py-3 text-[15px]" disabled={!phone || !pin}>{t('login.submit')}</Button>
       </form>
     </div>
   );
@@ -114,13 +116,13 @@ function OpShell() {
   }, [push]);
   const pending = drafts.filter((d) => !d.error).length;
   return (
-    <div className="min-h-screen bg-[#F5F7F4] max-w-lg mx-auto">
-      <header className="sticky top-0 bg-[#163F2E] text-white px-4 py-3 flex items-center gap-2 z-10">
+    <div className="min-h-screen bg-[#F9FAFB] max-w-lg mx-auto">
+      <header className="sticky top-0 bg-[#17452C] text-white px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center gap-2 z-10">
         <b className="flex-1 truncate">{me?.name}</b>
         {(offline || !navigator.onLine) && <StatusTag tone="amber" label={t('op.offline')} />}
         {pending > 0 && <StatusTag tone="blue" label={t('op.pending', { v: pending })} />}
         <LangToggle />
-        <button type="button" className="text-[12px] underline cursor-pointer" onClick={logout}>{t('common.signout')}</button>
+        <button type="button" className="text-[12px] underline cursor-pointer min-h-8 px-1" onClick={logout}>{t('common.signout')}</button>
       </header>
       <main className="p-3">
         <Routes>
@@ -139,17 +141,17 @@ function JobList({ jobs, drafts }: { jobs: Job[]; drafts: StoredDraft[] }) {
   const rejected = drafts.filter((d) => d.error);
   return (
     <div className="space-y-3">
-      {jobs.length === 0 && <p className="text-center text-[#718077] py-8">{t('op.noJobs')}</p>}
+      {jobs.length === 0 && <div className="bg-white border border-[#E5E7EB] rounded-lg"><EmptyState icon={ClipboardList} title={t('op.noJobs')} description={t('l6.op.noJobsHint')} /></div>}
       {jobs.map((j) => (
-        <button key={j.id} type="button" onClick={() => nav(`/op/job/${j.id}`)} className="w-full text-left bg-white border border-[#E0E6DF] rounded-xl p-3 cursor-pointer">
-          <div className="flex justify-between"><b>{j.farmer.name}</b><span className="text-[12px] text-[#738279]">{fmt.time(j.window_start)}–{fmt.time(j.window_end)}</span></div>
-          <div className="text-[13px] text-[#526158]"><ServiceName code={j.service_code} /> · {pick(j.farmer.village, j.farmer.village_hi)} · {fmt.acres(j.field.acres)}</div>
-          <div className="text-[12px] text-[#738279] mt-1">{j.machine.name}{j.implement ? ` + ${j.implement.name}` : ''}</div>
+        <button key={j.id} type="button" onClick={() => nav(`/op/job/${j.id}`)} className="w-full text-left bg-white border border-[#E5E7EB] rounded-xl p-4 shadow-sm active:bg-[#F3F4F6] cursor-pointer">
+          <div className="flex justify-between"><b>{j.farmer.name}</b><span className="text-[12px] text-[#6B7280]">{fmt.time(j.window_start)}–{fmt.time(j.window_end)}</span></div>
+          <div className="text-[13px] text-[#4B5563]"><ServiceName code={j.service_code} /> · {pick(j.farmer.village, j.farmer.village_hi)} · {fmt.acres(j.field.acres)}</div>
+          <div className="text-[12px] text-[#6B7280] mt-1">{j.machine.name}{j.implement ? ` + ${j.implement.name}` : ''}</div>
           {localStep(j, drafts) && <div className="mt-2"><StatusTag tone="emerald" label={t(`op.step.${localStep(j, drafts)}` as DictKey)} /></div>}
         </button>
       ))}
       {rejected.length > 0 && (
-        <div className="bg-[#FEF2F2] border border-[#FECACA] rounded-xl p-3 space-y-2">
+        <div className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 space-y-2">
           <b className="text-[13px] text-[#991B1B]">{t('op.rejected')}</b>
           {rejected.map((d) => (
             <div key={d.draft.client_key} className="flex items-center justify-between gap-2 text-[12px]">
@@ -258,14 +260,14 @@ function JobFlow({ jobs, drafts, after }: { jobs: Job[]; drafts: StoredDraft[]; 
           </>)}
         </div>);
       default:
-        return <p className="text-center text-[#526158]">{t('op.done')}</p>;
+        return <p className="text-center text-[#4B5563]">{t('op.done')}</p>;
     }
   };
 
   return (
     <div className="space-y-3">
       <Button size="sm" variant="ghost" onClick={() => nav('/op')}>← {t('b.back')}</Button>
-      <div className="bg-white border border-[#E0E6DF] rounded-xl p-3 text-[13px] space-y-0.5">
+      <div className="bg-white border border-[#E5E7EB] rounded-lg p-3 text-[13px] space-y-0.5">
         <b className="text-[15px]">{job.farmer.name}</b>
         <div><a className="text-[#1E40AF] underline" href={`tel:${job.farmer.phone}`}>{job.farmer.phone}</a> · {pick(job.farmer.village, job.farmer.village_hi)}</div>
         <div><ServiceName code={job.service_code} /> · {job.field.label} · {job.field.raw}</div>
@@ -277,7 +279,7 @@ function JobFlow({ jobs, drafts, after }: { jobs: Job[]; drafts: StoredDraft[]; 
         <Button size="sm" onClick={() => setPanel(panel === 'downtime' ? '' : 'downtime')}>{t('op.downtime')}</Button>
       ) : null}
       {panel === 'downtime' && (
-        <div className="space-y-2 bg-white border rounded-xl p-3">
+        <div className="space-y-2 bg-white border rounded-lg p-3">
           <Select value={reason} onChange={(ev) => setReason(ev.target.value)}><option value="" />{(enums.data?.downtime_reasons ?? []).map((r) => <option key={r} value={r}>{e('downtime_reason', r)}</option>)}</Select>
           <Input inputMode="numeric" placeholder={t('jobs.minutes')} value={mins} onChange={(ev) => setMins(ev.target.value)} />
           <Button variant="primary" disabled={!reason || !mins} onClick={() => event('downtime', { downtime_reason: reason as S<'DowntimeReason'>, downtime_minutes: Number(mins) })}>{t('b.save')}</Button>
@@ -285,7 +287,7 @@ function JobFlow({ jobs, drafts, after }: { jobs: Job[]; drafts: StoredDraft[]; 
       )}
       <Button variant="danger" size="sm" onClick={() => setPanel(panel === 'breakdown' ? '' : 'breakdown')}>{t('op.breakdown')}</Button>
       {panel === 'breakdown' && (
-        <div className="space-y-2 bg-white border rounded-xl p-3">
+        <div className="space-y-2 bg-white border rounded-lg p-3">
           <Textarea placeholder={t('b.reason')} value={reason} onChange={(ev) => setReason(ev.target.value)} />
           <PhotoInput label={t('jobs.photo')} onFile={setFile} />
           <Button variant="danger" disabled={!reason} onClick={async () => {

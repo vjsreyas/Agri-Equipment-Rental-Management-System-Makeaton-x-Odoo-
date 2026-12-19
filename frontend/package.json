@@ -12,6 +12,7 @@
     "check:hardcoded": "node scripts/check-hardcoded.mjs"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/noto-sans-devanagari": "^5.3.2",
     "@fontsource/plus-jakarta-sans": "^5.3.1",

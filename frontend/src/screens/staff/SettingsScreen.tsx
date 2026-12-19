@@ -2,9 +2,10 @@ import { useState } from 'react';
 import type { S } from '../../api/client';
 import { useApi, useApiMutation } from '../../api/hooks';
 import { ServiceName } from '../../api/shared';
-import { Field, PagedTable, Tabs, rupeesToPaise, useVillages } from '../../components/data';
+import { Field, Tabs, rupeesToPaise, useVillages } from '../../components/data';
 import { Input, QueryState, Select, Toggle, useToast } from '../../components/kit';
-import { Button, Modal, Panel, StatusTag } from '../../components/ui';
+import { PagedList } from '../../components/L6Parts';
+import { Button, Modal, PageHeader, Panel, StatusTag } from '../../components/ui';
 import { useI18n } from '../../i18n';
 import { useFmt } from '../../lib/format';
 
@@ -14,9 +15,11 @@ export function SettingsScreen() {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('general');
   return (
-    <Panel title={t('nav.settings')}>
+    <>
+    <PageHeader title={t('nav.settings')} subtitle={t('l6.settings.subtitle')} />
+    <Panel>
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'general', label: t('settings.general') }, { key: 'tariffs', label: t('settings.tariffs') }, { key: 'services', label: t('b.service') },
+        { key: 'general', label: t('settings.rules') }, { key: 'tariffs', label: t('settings.tariffs') }, { key: 'services', label: t('b.service') },
         { key: 'units', label: t('settings.units') }, { key: 'users', label: t('settings.users') }, { key: 'templates', label: t('settings.templates') }]} />
       {tab === 'general' && <General />}
       {tab === 'tariffs' && <Tariffs />}
@@ -25,11 +28,11 @@ export function SettingsScreen() {
       {tab === 'users' && <Users />}
       {tab === 'templates' && <Templates />}
     </Panel>
+    </>
   );
 }
 
 const NUM_FIELDS = ['depot_lat', 'depot_lng', 'road_factor', 'avg_speed_kmph', 'slot_step_minutes', 'confidence_threshold', 'tax_rate_pct'] as const;
-const TXT_FIELDS = ['working_hours_start', 'working_hours_end', 'upi_id'] as const;
 
 function General() {
   const { t, e } = useI18n();
@@ -48,25 +51,48 @@ function General() {
   return (
     <QueryState q={q}>
       {s && (
-        <div className="space-y-3 max-w-2xl">
-          <div className="grid grid-cols-2 gap-3">
-            {TXT_FIELDS.map((k) => <Field key={k} label={t(`settings.f.${k}`)}><Input value={val(k)} onChange={(ev) => set(k, ev.target.value)} /></Field>)}
-            {NUM_FIELDS.map((k) => <Field key={k} label={t(`settings.f.${k}`)}><Input inputMode="decimal" value={val(k)} onChange={(ev) => set(k, ev.target.value)} /></Field>)}
+        <div className="space-y-5 max-w-3xl">
+          <Group title={t('settings.group.location')}>
+            {(['depot_lat', 'depot_lng'] as const).map((k) => <Field key={k} label={t(`settings.f.${k}`)}><Input inputMode="decimal" value={val(k)} onChange={(ev) => set(k, ev.target.value)} /></Field>)}
+          </Group>
+          <Group title={t('settings.group.schedule')}>
+            {(['working_hours_start', 'working_hours_end'] as const).map((k) => <Field key={k} label={t(`settings.f.${k}`)}><Input value={val(k)} onChange={(ev) => set(k, ev.target.value)} /></Field>)}
+            {(['road_factor', 'avg_speed_kmph', 'slot_step_minutes', 'confidence_threshold'] as const).map((k) => <Field key={k} label={t(`settings.f.${k}`)}><Input inputMode="decimal" value={val(k)} onChange={(ev) => set(k, ev.target.value)} /></Field>)}
             <Field label={t('settings.f.holidays')}><Input value={draft.holidays ?? s.holidays.join(', ')} onChange={(ev) => set('holidays', ev.target.value)} /></Field>
+          </Group>
+          <Group title={t('settings.f.farmer_language')}>
+            <Field label={t('settings.f.farmer_language')}>
+              <Select value={val('farmer_language')} onChange={(ev) => set('farmer_language', ev.target.value)}>
+                <option value="hi">हिन्दी (Hindi)</option>
+                <option value="en">English</option>
+              </Select>
+            </Field>
+          </Group>
+          <Group title={t('settings.group.billing')}>
+            {(['upi_id', 'tax_rate_pct'] as const).map((k) => <Field key={k} label={t(`settings.f.${k}`)}><Input inputMode={k === 'upi_id' ? undefined : 'decimal'} value={val(k)} onChange={(ev) => set(k, ev.target.value)} /></Field>)}
             <Field label={t('settings.f.overdue_service_policy')}>
               <Select value={val('overdue_service_policy')} onChange={(ev) => set('overdue_service_policy', ev.target.value)}>
                 {(['warn', 'block'] as const).map((p) => <option key={p} value={p}>{e('overdue_policy', p)}</option>)}
               </Select>
             </Field>
-          </div>
+          </Group>
           <div className="flex items-center gap-3 text-[13px]">
             <Toggle label={t('settings.f.downtime_default_billable')} on={(draft.downtime_default_billable ?? String(s.downtime_default_billable)) === 'true'} onChange={() => set('downtime_default_billable', String(!((draft.downtime_default_billable ?? String(s.downtime_default_billable)) === 'true')))} />
             {t('settings.f.downtime_default_billable')}
           </div>
-          <Button variant="primary" disabled={!Object.keys(draft).length || m.isPending} onClick={save}>{t('b.save')}</Button>
+          <div className="sticky bottom-0 bg-white/90 backdrop-blur py-3 border-t border-[#E5E7EB]"><Button variant="primary" disabled={!Object.keys(draft).length || m.isPending} onClick={save}>{t('b.save')}</Button></div>
         </div>
       )}
     </QueryState>
+  );
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="border border-[#E5E7EB] rounded-lg p-4">
+      <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#6B7280]">{title}</legend>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{children}</div>
+    </fieldset>
   );
 }
 
@@ -77,7 +103,7 @@ function Tariffs() {
   return (
     <>
       <div className="mb-2"><Button size="sm" variant="primary" onClick={() => setAdding(true)}>{t('b.add')}</Button></div>
-      <PagedTable path="/api/v1/tariffs" rowKey={(r) => r.id} cols={[
+      <PagedList path="/api/v1/tariffs" rowKey={(r) => r.id} cols={[
         { head: t('b.service'), cell: (r) => <ServiceName code={r.service_code} /> }, { head: t('settings.season'), cell: (r) => r.season },
         { head: t('settings.rate'), cell: (r) => fmt.money(r.rate_paise), className: 'text-right' }, { head: t('tools.deposit'), cell: (r) => fmt.money(r.deposit_paise), className: 'text-right' },
         { head: t('b.from'), cell: (r) => fmt.date(r.valid_from) }, { head: t('b.to'), cell: (r) => fmt.date(r.valid_to) }]} />
@@ -98,7 +124,7 @@ function TariffForm({ onClose }: { onClose: () => void }) {
       <div className="space-y-3">
         <Field label={t('b.service')}><Select value={f.service} onChange={(ev) => set('service', ev.target.value)}><option value="" />{(svc.data?.items ?? []).map((s) => <option key={s.code} value={s.code}>{pick(s.name, s.name_hi)}</option>)}</Select></Field>
         <Field label={t('settings.season')}><Input value={f.season} onChange={(ev) => set('season', ev.target.value)} /></Field>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <Field label={t('settings.rate')}><Input inputMode="decimal" value={f.rate} onChange={(ev) => set('rate', ev.target.value)} /></Field>
           <Field label={t('tools.deposit')}><Input inputMode="decimal" value={f.deposit} onChange={(ev) => set('deposit', ev.target.value)} /></Field>
           <Field label={t('b.from')}><Input type="date" value={f.from} onChange={(ev) => set('from', ev.target.value)} /></Field>
@@ -116,7 +142,7 @@ function Services() {
   const toast = useToast();
   const m = useApiMutation('patch', '/api/v1/services/{code}', ['/api/v1/services']);
   return (
-    <PagedTable path="/api/v1/services" rowKey={(r) => r.id} cols={[
+    <PagedList path="/api/v1/services" rowKey={(r) => r.id} cols={[
       { head: t('b.service'), cell: (r) => <ServiceName code={r.code} /> },
       { head: t('settings.rate'), cell: (r) => fmt.money(r.rate_paise), className: 'text-right' },
       { head: t('settings.workRate'), cell: (r) => fmt.num(r.work_rate_acres_per_hour), className: 'text-right' },
@@ -133,7 +159,7 @@ function Units() {
   const m = useApiMutation('put', '/api/v1/district-units', ['/api/v1/district-units']);
   return (
     <>
-      <PagedTable path="/api/v1/district-units" rowKey={(r) => r.id} cols={[
+      <PagedList path="/api/v1/district-units" rowKey={(r) => r.id} cols={[
         { head: t('settings.district'), cell: (r) => r.district }, { head: t('farmers.unit'), cell: (r) => e('land_unit', r.unit) }, { head: t('settings.acresPerUnit'), cell: (r) => r.acres_per_unit, className: 'text-right' }]} />
       <div className="flex flex-wrap items-end gap-2 mt-3">
         <Field label={t('settings.district')}><Input value={f.district} onChange={(ev) => setF({ ...f, district: ev.target.value })} /></Field>
@@ -153,7 +179,7 @@ function Users() {
   return (
     <>
       <div className="mb-2"><Button size="sm" variant="primary" onClick={() => setAdding(true)}>{t('b.add')}</Button></div>
-      <PagedTable path="/api/v1/users" rowKey={(r) => r.id} cols={[
+      <PagedList path="/api/v1/users" rowKey={(r) => r.id} cols={[
         { head: t('b.name'), cell: (r) => r.name }, { head: t('b.phone'), cell: (r) => r.phone }, { head: t('settings.role'), cell: (r) => e('role', r.role) },
         { head: t('settings.active'), cell: (r) => <Toggle label={r.name} on={r.active} onChange={() => m.mutate({ path: { user_id: r.id }, body: { active: !r.active } }, { onError: toast.error })} /> }]} />
       {adding && <UserForm onClose={() => setAdding(false)} />}
@@ -186,7 +212,7 @@ function UserForm({ onClose }: { onClose: () => void }) {
 function Templates() {
   const { e } = useI18n();
   return (
-    <PagedTable path="/api/v1/templates" rowKey={(r) => r.key} cols={[
+    <PagedList path="/api/v1/templates" rowKey={(r) => r.key} cols={[
       { head: '', cell: (r) => <StatusTag label={e('template_key', r.key)} /> }, { head: '', cell: (r) => <span lang="hi">{r.body_hi}</span> }]} />
   );
 }

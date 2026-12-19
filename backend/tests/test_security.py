@@ -192,3 +192,27 @@ def test_public_link_points_at_web_app_when_configured(monkeypatch):
     assert "/api/v1/p/bill/" in public_url("bill", {"k": "bill"})
     monkeypatch.setattr(settings, "public_web_url", "https://app.example.com/")
     assert public_url("bill", {"k": "bill"}).startswith("https://app.example.com/p/bill/")
+
+
+@pytest.mark.asyncio
+async def test_seed_empty_scenario_has_no_demo_data(owner_db):
+    db = owner_db
+    from sqlalchemy import func, select
+    from app.farmers.models import Farmer
+    from app.auth.models import StaffUser
+    from app.seed import seed
+    await seed(db, "empty")
+    assert (await db.execute(select(func.count()).select_from(Farmer))).scalar() == 0
+    assert (await db.execute(select(func.count()).select_from(StaffUser))).scalar() == 1
+
+
+def test_gemini_extractor_selected(monkeypatch):
+    from app import ai
+    monkeypatch.setattr(settings, "ai_mode", "live")
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    assert type(ai.get_extractor()).__name__ == "GeminiExtractor"
+
+
+def test_sarvam_stt_registered():
+    from app import ai
+    assert "sarvam" in ai.STT_NAMES

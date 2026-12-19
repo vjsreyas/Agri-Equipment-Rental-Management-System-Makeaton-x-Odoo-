@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.core.enums import LandUnit, ServiceCode
 
 FIELDS = ("village", "area_value", "area_unit", "crop", "service")
-KEYS = {"sarvam": "sarvam_api_key", "whisper": "openai_api_key", "gemini": "gemini_api_key"}
+KEYS = {"whisper": "openai_api_key", "gemini": "gemini_api_key"}
 MIME = {".ogg": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4"}
 
 

@@ -28,7 +28,7 @@ class SurgeOut(Schema):
 SETTINGS = {"working_hours_start": "07:00", "working_hours_end": "19:00", "timezone": "Asia/Kolkata", "holidays": ["2026-12-25"],
             "depot_lat": 22.7533, "depot_lng": 75.8937, "road_factor": 1.3, "avg_speed_kmph": 20.0, "slot_step_minutes": 15,
             "confidence_threshold": 0.75, "overdue_service_policy": "warn", "downtime_default_billable": False,
-            "tax_rate_pct": 0.0, "upi_id": "dhartiagri@upi", "surge": SURGE}
+            "tax_rate_pct": 0.0, "upi_id": "dhartiagri@upi", "farmer_language": "hi", "surge": SURGE}
 
 
 class SettingsOut(Schema):
@@ -47,6 +47,7 @@ class SettingsOut(Schema):
     downtime_default_billable: bool = F("Default billing policy for downtime entries.")
     tax_rate_pct: float = F("Tax rate; 0 for machine hire (nil-rated GST).")
     upi_id: str = F("UPI id shown on bills.")
+    farmer_language: str = F("Language of WhatsApp messages to farmers: hi (default) or en (for testing).")
     surge: SurgeOut = F("Surge mode state.")
 
 
@@ -65,6 +66,7 @@ class SettingsPatch(Schema):
     downtime_default_billable: bool | None = O("Downtime default.")
     tax_rate_pct: float | None = O("Tax rate.", ge=0)
     upi_id: str | None = O("UPI id.")
+    farmer_language: str | None = O("hi or en.", pattern=r"^(hi|en)$")
 
 
 class ServiceOut(Schema):

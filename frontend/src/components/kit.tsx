@@ -30,7 +30,7 @@ export function useToast() {
 
 export function QueryState({ q, children }: { q: { isLoading: boolean; error: unknown; refetch: () => unknown }; children: ReactNode }) {
   const { t } = useI18n();
-  if (q.isLoading) return <div className="py-8 text-center text-[13px] text-[#718077]">{t('common.loading')}</div>;
+  if (q.isLoading) return <div className="py-8 text-center text-[13px] text-[#6B7280]">{t('common.loading')}</div>;
   if (q.error) {
     return (
       <div className="py-6 text-center text-[13px] text-[#991B1B] space-y-2">
@@ -43,10 +43,10 @@ export function QueryState({ q, children }: { q: { isLoading: boolean; error: un
 }
 
 export function Label({ children }: { children: ReactNode }) {
-  return <label className="block text-[12px] font-medium text-[#526158] mb-1">{children}</label>;
+  return <label className="block text-[12px] font-medium text-[#4B5563] mb-1">{children}</label>;
 }
 
-const inputCls = 'w-full px-3 py-2 text-[13px] border border-[#CFD8CE] rounded-lg bg-white outline-none focus:border-[#163F2E]';
+const inputCls = 'w-full px-3 py-2 text-[13px] border border-[#D1D5DB] rounded-lg bg-white outline-none focus:border-[#17452C]';
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`${inputCls} ${props.className ?? ''}`} />;
@@ -67,7 +67,7 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
       aria-label={label}
       disabled={disabled}
       onClick={onChange}
-      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 disabled:opacity-50 ${on ? 'bg-[#1F6E4A]' : 'bg-[#CBD4CA]'}`}
+      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 disabled:opacity-50 ${on ? 'bg-[#2E7D4F]' : 'bg-[#D1D5DB]'}`}
     >
       <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${on ? 'translate-x-5' : ''}`} />
     </button>
@@ -77,7 +77,7 @@ export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChang
 export function LangToggle({ className = '' }: { className?: string }) {
   const { t, toggle } = useI18n();
   return (
-    <button type="button" onClick={toggle} className={`px-2.5 py-1 rounded-full border border-[#E2E7E1] bg-white text-[12px] font-medium text-[#163F2E] hover:border-[#CBD4CA] cursor-pointer ${className}`}>
+    <button type="button" onClick={toggle} className={`px-2.5 py-1 rounded-full border border-[#E5E7EB] bg-white text-[12px] font-medium text-[#17452C] hover:border-[#D1D5DB] cursor-pointer ${className}`}>
       {t('lang.toggle')}
     </button>
   );

@@ -1,0 +1,101 @@
+'WhatsApp-only flows: onboarding, automatic booking, slot choice, no double booking, chats, cash choice.'
+from datetime import timedelta
+
+from sqlalchemy import text
+
+from app.ai.fake import FakeWhatsApp
+from app.core.enums import ReservationKind as RK
+from app.core.timeutil import ist_at, ist_today
+from app.farmers.models import Farmer
+from app.scheduling import service as sched
+from tests import factories as fx
+from tests.test_intake import _env, count, drain, envelope, post_wa  # noqa: F401  (autouse fixture)
+
+A, B = "919800000001", "919800000002"
+
+
+def first_option(text):
+    return next((ln for ln in text.split("\n") if ln.startswith("1 - ")), None)
+
+
+async def say(client, phone, msg_id, body=None, voice=None):
+    'Returns every message we sent back for this one inbound message (send order inside one transaction is not fixed).'
+    before = len(FakeWhatsApp.sent)
+    if voice is not None:
+        FakeWhatsApp.media[msg_id] = (voice.encode(), "audio/ogg")
+        await post_wa(client, envelope(msg_id=msg_id, kind="audio", phone=phone, media=msg_id))
+    else:
+        await post_wa(client, envelope(msg_id=msg_id, kind="text", phone=phone, body=body))
+    await drain()
+    return "\n".join(b for _, b in FakeWhatsApp.sent[before:])
+
+
+async def farmer(db, phone, v):
+    db.add(Farmer(name=phone, phone="+" + phone, village_id=v.id))
+    await db.flush()
+
+
+async def test_new_farmer_gives_machine_location_field_name_once(owner_db, client):
+    db = owner_db
+    await fx.village(db)
+    await db.commit()
+    first = await say(client, A, "w1", body="hello")
+    assert "वॉइस नोट" in first and await count(db, "request") == 0
+    await say(client, A, "w2", body="Name: Ramu Patel, Village: Rampur, Field: north plot, kal seed drill chahiye 12 bigha")
+    f = (await db.execute(text("SELECT f.name, v.name FROM farmer f JOIN village v ON v.id = f.village_id"))).one()
+    assert f == ("Ramu Patel", "Rampur")
+    assert await count(db, "request") == 1 and await count(db, "wa_conversation") == 0
+    notes = (await db.execute(text("SELECT notes FROM request"))).scalar()
+    assert "north plot" in notes
+    assert "वॉइस नोट" not in await say(client, A, "w3", body="parso seed drill chahiye 5 bigha")  # never asked twice
+
+
+async def test_whatsapp_request_auto_confirmed_when_free(owner_db, client):
+    db = owner_db
+    v = await fx.village(db, lat=22.7533, lng=75.8937)
+    await fx.fleet(db, tractors=1, drills=1, operators=1)
+    await farmer(db, A, v)
+    await db.commit()
+    last = await say(client, A, "w1", voice="kal seed drill chahiye 12 bigha")
+    assert "बुकिंग पक्की" in last
+    assert (await db.execute(text("SELECT state FROM booking"))).scalar() == "confirmed"
+
+
+async def test_busy_day_offers_slots_and_two_farmers_never_share_one(owner_db, client):
+    db = owner_db
+    v = await fx.village(db, lat=22.7533, lng=75.8937)
+    _, _, ops = await fx.fleet(db, tractors=1, drills=1, operators=1)
+    await farmer(db, A, v)
+    await farmer(db, B, v)
+    tomorrow = ist_today() + timedelta(days=1)
+    mgr = await fx.user(db)
+    await sched.add_leave(db, mgr, ops[0].id, ist_at(tomorrow, "00:00"), ist_at(tomorrow, "23:59"), RK.leave, "wedding")
+    await db.commit()
+    offer_a = await say(client, A, "a1", voice="kal seed drill chahiye 12 bigha")
+    offer_b = await say(client, B, "b1", voice="kal seed drill chahiye 12 bigha")
+    assert "1 - " in offer_a and "0 - हमें कॉल करें" in offer_a
+    assert first_option(offer_a) and first_option(offer_a) == first_option(offer_b)  # both were offered the same free slot
+    assert "बुकिंग पक्की" in await say(client, A, "a2", body="1")
+    again = await say(client, B, "b2", body="1")  # B was too late: fresh options, never the same machine
+    assert "बुकिंग पक्की" not in again and "1 - " in again
+    assert first_option(offer_b) not in again
+    overlaps = (await db.execute(text("""SELECT count(*) FROM reservation a JOIN reservation b ON a.resource_id = b.resource_id
+        AND a.id < b.id AND a.slot && b.slot WHERE a.status <> 'released' AND b.status <> 'released'"""))).scalar()
+    assert overlaps == 0
+    assert "बुकिंग पक्की" in await say(client, B, "b3", body="1")
+
+
+async def test_chats_show_voice_transcript_and_replies(owner_db, client):
+    db = owner_db
+    mgr = await fx.user(db)
+    v = await fx.village(db)
+    await farmer(db, A, v)
+    await db.commit()
+    await say(client, A, "w1", voice="kal seed drill chahiye 12 bigha")
+    h = fx.auth(mgr)
+    threads = (await client.get("/api/v1/chats", headers=h)).json()["items"]
+    assert threads[0]["phone"] == "+" + A and threads[0]["message_count"] >= 2
+    msgs = (await client.get(f"/api/v1/chats/%2B{A}", headers=h)).json()["items"]
+    voice = next(m for m in msgs if m["kind"] == "whatsapp_voice")
+    assert voice["direction"] == "in" and voice["transcript"] == "kal seed drill chahiye 12 bigha" and voice["request_ref"]
+    assert any(m["direction"] == "out" for m in msgs)

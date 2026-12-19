@@ -399,6 +399,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** WhatsApp threads, latest first (both directions) */
+        get: operations["chats_api_v1_chats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/{phone}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One WhatsApp thread, oldest first, voice notes with transcript */
+        get: operations["chat_thread_api_v1_chats__phone__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/requests": {
         parameters: {
             query?: never;
@@ -1703,6 +1737,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/p/bill/{token}/cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Farmer chooses to pay cash to the operator (staff records the payment when collected) */
+        post: operations["bill_cash_api_v1_p_bill__token__cash_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/p/queue/{token}": {
         parameters: {
             query?: never;
@@ -2861,6 +2912,175 @@ export interface components {
          */
         CallbackReason: "missed_call" | "unclear_message" | "low_confidence" | "tool_overdue" | "outbox_failed" | "voice_dropped";
         /**
+         * ChatMessage
+         * @example {
+         *       "at": "2026-12-19T03:30:00Z",
+         *       "direction": "in",
+         *       "id": "a2b3c4d5-e6f7-4018-9293-a4b5c6d7e801",
+         *       "kind": "whatsapp_voice",
+         *       "media_url": "http://localhost:9000/dharti/voice_note/a1.ogg",
+         *       "request_ref": "AG-1042",
+         *       "state": "linked",
+         *       "transcript": "Rampur se bol raha hoon, kal seed drill chahiye."
+         *     }
+         */
+        ChatMessage: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Inbound event id or outbox message id.
+             */
+            id: string;
+            /**
+             * Direction
+             * @description 'in' (from farmer) or 'out' (sent by us).
+             */
+            direction: string;
+            /**
+             * Kind
+             * @description Inbound source (whatsapp_text, whatsapp_voice, missed_call...) or outbound template key.
+             */
+            kind: string;
+            /**
+             * At
+             * Format: date-time
+             * @description Received or sent time.
+             */
+            at: string;
+            /**
+             * Text
+             * @description Text body (typed message or outbound message).
+             */
+            text?: string | null;
+            /**
+             * Transcript
+             * @description Speech-to-text transcript for voice notes.
+             */
+            transcript?: string | null;
+            /**
+             * Media Url
+             * @description Short-lived playback URL for voice notes.
+             */
+            media_url?: string | null;
+            /**
+             * Request Ref
+             * @description Request created from this message.
+             */
+            request_ref?: string | null;
+            /**
+             * State
+             * @description Inbound processing status or outbox delivery state.
+             */
+            state: string;
+        };
+        /**
+         * ChatMessagePage
+         * @example {
+         *       "items": [
+         *         {
+         *           "at": "2026-12-19T03:30:00Z",
+         *           "direction": "in",
+         *           "id": "a2b3c4d5-e6f7-4018-9293-a4b5c6d7e801",
+         *           "kind": "whatsapp_voice",
+         *           "media_url": "http://localhost:9000/dharti/voice_note/a1.ogg",
+         *           "request_ref": "AG-1042",
+         *           "state": "linked",
+         *           "transcript": "Rampur se bol raha hoon, kal seed drill chahiye."
+         *         }
+         *       ]
+         *     }
+         */
+        ChatMessagePage: {
+            /**
+             * Items
+             * @description Items of this page, in the list's documented sort order.
+             */
+            items: components["schemas"]["ChatMessage"][];
+            /**
+             * Next Cursor
+             * @description Opaque cursor for the next page; null on the last page.
+             */
+            next_cursor?: string | null;
+        };
+        /**
+         * ChatThread
+         * @example {
+         *       "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+         *       "farmer_name": "Ramu Patel",
+         *       "last_at": "2026-12-19T03:30:00Z",
+         *       "last_direction": "in",
+         *       "last_text": "कल सीड ड्रिल चाहिए",
+         *       "message_count": 7,
+         *       "phone": "+919826012345"
+         *     }
+         */
+        ChatThread: {
+            /**
+             * Phone
+             * @description Farmer WhatsApp number (thread key).
+             */
+            phone: string;
+            /**
+             * Farmer Id
+             * @description Registered farmer, if any.
+             */
+            farmer_id?: string | null;
+            /**
+             * Farmer Name
+             * @description Farmer name.
+             */
+            farmer_name?: string | null;
+            /**
+             * Last At
+             * Format: date-time
+             * @description Time of the latest message in either direction.
+             */
+            last_at: string;
+            /**
+             * Last Text
+             * @description Latest message text or voice transcript.
+             */
+            last_text?: string | null;
+            /**
+             * Last Direction
+             * @description 'in' (from farmer) or 'out' (sent by us).
+             */
+            last_direction: string;
+            /**
+             * Message Count
+             * @description Messages in the thread.
+             */
+            message_count: number;
+        };
+        /**
+         * ChatThreadPage
+         * @example {
+         *       "items": [
+         *         {
+         *           "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+         *           "farmer_name": "Ramu Patel",
+         *           "last_at": "2026-12-19T03:30:00Z",
+         *           "last_direction": "in",
+         *           "last_text": "कल सीड ड्रिल चाहिए",
+         *           "message_count": 7,
+         *           "phone": "+919826012345"
+         *         }
+         *       ]
+         *     }
+         */
+        ChatThreadPage: {
+            /**
+             * Items
+             * @description Items of this page, in the list's documented sort order.
+             */
+            items: components["schemas"]["ChatThread"][];
+            /**
+             * Next Cursor
+             * @description Opaque cursor for the next page; null on the last page.
+             */
+            next_cursor?: string | null;
+        };
+        /**
          * CheckinIn
          * @example {
          *       "condition": "damaged",
@@ -3678,7 +3898,11 @@ export interface components {
          *         "tool_due_reminder",
          *         "tool_overdue",
          *         "weather_hold",
-         *         "owner_snapshot"
+         *         "owner_snapshot",
+         *         "onboard_details",
+         *         "slot_options",
+         *         "invalid_choice",
+         *         "cash_noted"
          *       ],
          *       "ticket_states": [
          *         "open",
@@ -6752,6 +6976,19 @@ export interface components {
             queued: number;
         };
         /**
+         * OkOut
+         * @example {
+         *       "ok": true
+         *     }
+         */
+        OkOut: {
+            /**
+             * Ok
+             * @description Always true when the operation succeeded.
+             */
+            ok: boolean;
+        };
+        /**
          * OpFarmer
          * @example {
          *       "name": "Ramu Patel",
@@ -9369,6 +9606,7 @@ export interface components {
          *       "depot_lat": 22.7533,
          *       "depot_lng": 75.8937,
          *       "downtime_default_billable": false,
+         *       "farmer_language": "hi",
          *       "holidays": [
          *         "2026-12-25"
          *       ],
@@ -9457,6 +9695,11 @@ export interface components {
              * @description UPI id shown on bills.
              */
             upi_id: string;
+            /**
+             * Farmer Language
+             * @description Language of WhatsApp messages to farmers: hi (default) or en (for testing).
+             */
+            farmer_language: string;
             /** @description Surge mode state. */
             surge: components["schemas"]["SurgeOut"];
         };
@@ -9530,6 +9773,11 @@ export interface components {
              * @description UPI id.
              */
             upi_id?: string | null;
+            /**
+             * Farmer Language
+             * @description hi or en.
+             */
+            farmer_language?: string | null;
         };
         /**
          * ShareIn
@@ -10608,7 +10856,7 @@ export interface components {
          * TemplateKey
          * @enum {string}
          */
-        TemplateKey: "ack" | "missed_call" | "clarify" | "confirmed" | "waitlisted" | "queue_position" | "operator_on_way" | "completed_bill" | "rescheduled" | "cancelled" | "otp" | "payment_received" | "due_reminder" | "delay_notice" | "straw_reaper_offer" | "tool_due_reminder" | "tool_overdue" | "weather_hold" | "owner_snapshot";
+        TemplateKey: "ack" | "missed_call" | "clarify" | "confirmed" | "waitlisted" | "queue_position" | "operator_on_way" | "completed_bill" | "rescheduled" | "cancelled" | "otp" | "payment_received" | "due_reminder" | "delay_notice" | "straw_reaper_offer" | "tool_due_reminder" | "tool_overdue" | "weather_hold" | "owner_snapshot" | "onboard_details" | "slot_options" | "invalid_choice" | "cash_noted";
         /**
          * TemplateOut
          * @example {
@@ -13577,6 +13825,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InboxItemPage"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    chats_api_v1_chats_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatThreadPage"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    chat_thread_api_v1_chats__phone__get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                phone: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessagePage"];
                 };
             };
             /** @description Missing/invalid token */
@@ -19828,6 +20213,76 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    bill_cash_api_v1_p_bill__token__cash_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key. Retries with the same key replay the first response. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Missing/invalid token */

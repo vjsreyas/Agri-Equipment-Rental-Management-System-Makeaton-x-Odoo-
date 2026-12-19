@@ -1,4 +1,6 @@
 import uuid
+import logging
+import re
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -23,6 +25,8 @@ from app.notify.service import queue_message
 CONF_THRESHOLD = settings.confidence_threshold
 REQUIRED = ("farmer_id", "service_code", "village_id", "acres", "preferred_from")
 
+log = logging.getLogger(__name__)
+
 
 def missing(r: Request) -> list[str]:
     return [k for k in REQUIRED if getattr(r, k) is None]
@@ -46,6 +50,18 @@ async def find_or_create_farmer(db, phone: str, name: str | None, village_id) ->
         db.add(f)
         await db.flush()
     return f
+
+
+async def _match_village(db, text_: str):
+    from app.farmers.models import Village
+    t = text_.strip().lower()
+    if not t:
+        return None
+    for v in (await db.execute(select(Village))).scalars():
+        names = [n.lower() for n in (v.name, v.name_hi) if n]
+        if any(n == t or n in t or t in n for n in names):
+            return v
+    return None
 
 
 async def create_manual(db, actor, body) -> Request:
@@ -223,7 +239,15 @@ async def _transcript_of(db, ev: InboundEvent) -> tuple[str, str]:
         data, mime = await ogg_to_wav(data), "audio/wav"
     stt = ai.get_stt()
     async with tracked("stt"):
-        text = (await stt.transcribe(data, mime)).strip()
+        try:
+            text = (await stt.transcribe(data, mime)).strip()
+        except Exception:
+            fb = settings.stt_fallback
+            if settings.ai_mode != "live" or not fb or fb == settings.stt_provider:
+                raise
+            log.warning("stt primary failed, falling back to %s", fb, exc_info=True)
+            stt = ai.get_stt(fb)
+            text = (await stt.transcribe(data, mime)).strip()
     return text, stt.name
 
 
@@ -235,13 +259,45 @@ def _num(v) -> Decimal | None:
         return None
 
 
+MERGE_WINDOW = timedelta(hours=6)
+
+
+async def _open_request_for(db, phone: str, at) -> Request | None:
+    q = (select(Request).where(Request.phone == phone, Request.state.in_([RequestState.needs_review, RequestState.ready]),
+                               Request.received_at >= at - MERGE_WINDOW)
+         .order_by(Request.received_at.desc()).limit(1))
+    return (await db.execute(q)).scalar_one_or_none()
+
+
+async def _fold_into(db, old: Request, new: Request, village, conf: dict, invalid: list, ev: InboundEvent) -> Request:
+    'Same farmer, still-open draft: fold the follow-up message into it instead of creating another enquiry.'
+    for k in ("service_code", "crop", "area_value", "area_unit", "preferred_from", "preferred_to", "group_size"):
+        if getattr(new, k) is not None:
+            setattr(old, k, getattr(new, k))
+    if village:
+        old.village_id = village.id
+    old.transcript = f"{old.transcript or ''}\n{new.transcript or ''}".strip()
+    old.notes = " | ".join(x for x in (old.notes, new.notes) if x) or None
+    old.confidence = {**(old.confidence or {}), **conf}
+    old.extracted = {**old.extracted, "invalid": invalid, "followups": [*old.extracted.get("followups", []), str(ev.id)]}
+    await recompute_area(db, old)
+    old.missing_fields = missing(old)
+    low = any(v < CONF_THRESHOLD for v in old.confidence.values())
+    old.state = RequestState.needs_review if (old.missing_fields or invalid or low) else RequestState.ready
+    await db.flush()
+    await emit(db, None, "request.followup_merged", "request", old.id, channels=(CH.inbox,),
+               data={"ref": old.ref, "source": ev.source, "state": old.state}, after={"state": old.state})
+    return old
+
+
 async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) -> Request:
     from app.scheduling.models import Service
     today = ist_today()
-    villages = (await db.execute(select(Village))).scalars().all()
-    services = list((await db.execute(select(Service.code).where(Service.active))).scalars())
+    svc_rows = (await db.execute(select(Service.code, Service.name_hi).where(Service.active))).all()
+    services = [c for c, _ in svc_rows]
     cat = Catalogue(today=today, services=[str(c) for c in services], units=[u.value for u in LandUnit],
-                    villages=sorted({v.name for v in villages}))
+                    villages=[],
+                    service_labels={str(c): n for c, n in svc_rows if n})
     async with tracked("llm"):
         raw = await ai.get_extractor().extract_raw(transcript, cat)
     ex = parse_extraction(raw)
@@ -289,38 +345,35 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
             pref_to = max(pref, datetime.fromisoformat(str(ex.preferred_to.value)).date())
         except ValueError:
             pass
-    village = None
-    if ex.village.value is not None:
-        score("village", ex.village)
-        want = str(ex.village.value).strip().lower()
-        village = next((v for v in villages if v.name.lower() == want or (v.name_hi or "").strip() == str(ex.village.value).strip()), None)
-        if not village:
-            invalid.append("village_id")
-    group_size = None
-    if ex.group_size.value is not None:
-        try:
-            group_size = int(float(ex.group_size.value))
-        except (ValueError, TypeError):
-            invalid.append("group_size")
-    crop = str(ex.crop.value).lower() if ex.crop.value is not None else None
-    score("crop", ex.crop)
-
-    farmer = await farmer_by_phone(db, ev.phone)
-    name = str(ex.farmer_name.value) if ex.farmer_name.value else None
-    village_id = village.id if village else (farmer.village_id if farmer else None)
-    farmer = farmer or await find_or_create_farmer(db, ev.phone, name, village_id)
-    village_id = village_id or farmer.village_id
+    farmer = await farmer_by_phone(db, ev.phone) or await find_or_create_farmer(db, ev.phone, None, None)
+    village, village_id, field_id = None, farmer.village_id, None
+    # First-time details (name, location, field) are said once, then kept on the farmer.
+    if ex.farmer_name.value and farmer.name == farmer.phone:
+        farmer.name = re.sub(r"\s+", " ", str(ex.farmer_name.value)).strip(" .,!")[:60] or farmer.name
+    if ex.location.value and village_id is None:
+        village = await _match_village(db, str(ex.location.value))
+        village_id = village and village.id
+        if village:
+            farmer.village_id = village.id
+    first_time = [f"{k}: {v.value}" for k, v in (("location", ex.location), ("field", ex.field_name)) if v.value and not (k == "location" and village)]
+    if area is None:
+        fids = (await db.execute(select(Field.id).where(Field.farmer_id == farmer.id, Field.is_current))).scalars().all()
+        field_id = fids[0] if len(fids) == 1 else None
+    crop = group_size = None
     r = Request(event_id=ev.id, farmer_id=farmer.id, source=ev.source, phone=ev.phone, received_at=ev.received_at,
-                dedupe_key=f"event:{ev.id}", service_code=service_code, village_id=village_id, crop=crop, area_value=area,
+                dedupe_key=f"event:{ev.id}", service_code=service_code, village_id=village_id, field_id=field_id, crop=crop, area_value=area,
                 area_unit=unit, preferred_from=pref, preferred_to=pref_to or pref, group_size=group_size,
-                notes=str(ex.notes.value) if ex.notes.value else None, transcript=transcript,
+                notes=" | ".join(x for x in ([str(ex.notes.value)] if ex.notes.value else []) + first_time) or None, transcript=transcript,
                 extracted={"fields": ex.model_dump(mode="json"), "invalid": invalid, "stt": stt_name}, confidence=conf)
-    if area is not None and unit is not None and village_id:
+    if field_id or (area is not None and unit is not None and village_id):
         try:
             await recompute_area(db, r)
         except AppError:
             invalid.append("area_unit")
             r.extracted = {**r.extracted, "invalid": invalid}
+    existing = await _open_request_for(db, ev.phone, ev.received_at)
+    if existing:
+        return await _fold_into(db, existing, r, village, conf, invalid, ev)
     r.missing_fields = missing(r)
     low = any(v < CONF_THRESHOLD for v in conf.values())
     r.state = RequestState.needs_review if (r.missing_fields or invalid or low) else RequestState.ready
@@ -339,13 +392,29 @@ async def process_inbound(db, event_id: uuid.UUID) -> None:
     if ev.source == InboundSource.missed_call:
         return await process_missed_call(db, ev)
     transcript, stt_name = await _transcript_of(db, ev)
+    ev.transcript = transcript or None
     if not transcript:
         farmer = await farmer_by_phone(db, ev.phone)
         await _callback(db, ev, CallbackReason.unclear_message, farmer)
         ev.status = InboundStatus.linked
         return
-    await draft_request(db, ev, transcript, stt_name)
+    from app.intake import conversation
     ev.status = InboundStatus.linked
+    if await conversation.handle(db, ev, transcript, stt_name):
+        return
+    farmer = await farmer_by_phone(db, ev.phone)
+    if await conversation.needs_onboarding(db, ev.phone, farmer):
+        return await conversation.start_onboarding(db, ev, transcript, farmer)
+    await draft_and_book(db, ev, transcript, stt_name)
+
+
+async def draft_and_book(db, ev: InboundEvent, transcript: str, stt_name: str) -> Request:
+    'WhatsApp requests are booked automatically when complete; incomplete ones wait for staff in the inbox.'
+    from app.intake import conversation
+    r = await draft_request(db, ev, transcript, stt_name)
+    if r.state == RequestState.ready and r.source in conversation.WHATSAPP:
+        await conversation.book(db, r.id)
+    return r
 
 
 async def mark_event_failed(db, event_id: uuid.UUID, error: str) -> None:

@@ -1,3 +1,11 @@
+import { enL1, hiL1 } from './dictL1';
+import { enL2, hiL2 } from './dictL2';
+import { enL3, hiL3 } from './dictL3';
+import { enL4, hiL4 } from './dictL4';
+import { enL5, hiL5 } from './dictL5';
+import { enL6, hiL6 } from './dictL6';
+import { enL7, hiL7 } from './dictL7';
+import { enL8, hiL8 } from './dictL8';
 import { enB, hiB, enumEnB, enumHiB } from './dictB';
 const en = {
   'app.name': 'Dharti Agri Rentals',
@@ -43,6 +51,16 @@ const en = {
   'nav.analytics': 'Owner Analytics',
   'nav.settings': 'Settings',
   'nav.system': 'System health',
+  'nav.know': 'Know more',
+  'nav.group.ops': 'Operations',
+  'nav.group.fleet': 'Fleet & farmers',
+  'nav.group.money': 'Finance',
+  'nav.group.admin': 'Admin',
+  'nav.search': 'Search pages…',
+  'nav.search.none': 'No page matches.',
+  'common.open': 'Open',
+  'common.collapse': 'Collapse sidebar',
+  'common.menu': 'Menu',
 
   'surge.label': 'Surge mode',
   'surge.on': 'On',
@@ -172,12 +190,28 @@ const en = {
   'queue.copied': 'Link copied.',
   'queue.group': 'Group',
   ...enB,
+  ...enL1,
+  ...enL2,
+  ...enL3,
+  ...enL4,
+  ...enL5,
+  ...enL6,
+  ...enL7,
+  ...enL8,
 } as const;
 
 export type DictKey = keyof typeof en;
 
 const hi: Record<DictKey, string> = {
   ...hiB,
+  ...hiL1,
+  ...hiL2,
+  ...hiL3,
+  ...hiL4,
+  ...hiL5,
+  ...hiL6,
+  ...hiL7,
+  ...hiL8,
   'app.name': 'धरती एग्री रेंटल्स',
   'lang.toggle': 'English',
   'common.loading': 'लोड हो रहा है…',
@@ -221,6 +255,16 @@ const hi: Record<DictKey, string> = {
   'nav.analytics': 'मालिक विश्लेषण',
   'nav.settings': 'सेटिंग्स',
   'nav.system': 'सिस्टम स्थिति',
+  'nav.know': 'और जानें',
+  'nav.group.ops': 'संचालन',
+  'nav.group.fleet': 'मशीन और किसान',
+  'nav.group.money': 'वित्त',
+  'nav.group.admin': 'प्रशासन',
+  'nav.search': 'पेज खोजें…',
+  'nav.search.none': 'कोई पेज नहीं मिला।',
+  'common.open': 'खोलें',
+  'common.collapse': 'साइडबार छोटा करें',
+  'common.menu': 'मेन्यू',
 
   'surge.label': 'सर्ज मोड',
   'surge.on': 'चालू',

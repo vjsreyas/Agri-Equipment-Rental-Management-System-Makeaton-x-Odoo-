@@ -28,18 +28,18 @@ export function DataTable<T>({ cols, rows, rowKey, onRow, more }: {
   more?: { has: boolean; loading: boolean; load: () => void };
 }) {
   const { t } = useI18n();
-  if (!rows.length) return <p className="py-6 text-center text-[13px] text-[#718077]">{t('common.none')}</p>;
+  if (!rows.length) return <p className="py-6 text-center text-[13px] text-[#6B7280]">{t('common.none')}</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-[13px]">
         <thead>
-          <tr className="text-left text-[11px] uppercase tracking-wide text-[#738279] border-b border-[#E0E6DF]">
+          <tr className="text-left text-[11px] uppercase tracking-wide text-[#6B7280] border-b border-[#E5E7EB]">
             {cols.map((c, i) => <th key={i} className={`px-3 py-2 font-medium ${c.className ?? ''}`}>{c.head}</th>)}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#EEF2ED]">
+        <tbody className="divide-y divide-[#F3F4F6]">
           {rows.map((r) => (
-            <tr key={rowKey(r)} onClick={onRow ? () => onRow(r) : undefined} className={onRow ? 'cursor-pointer hover:bg-[#F7F9F6]' : ''}>
+            <tr key={rowKey(r)} onClick={onRow ? () => onRow(r) : undefined} className={onRow ? 'cursor-pointer hover:bg-[#F9FAFB]' : ''}>
               {cols.map((c, i) => <td key={i} className={`px-3 py-2 align-top ${c.className ?? ''}`}>{c.cell(r)}</td>)}
             </tr>
           ))}
@@ -65,15 +65,15 @@ export function PagedTable<P extends ListPath>({ path, query, cols, rowKey, onRo
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="block"><span className="block text-[12px] font-medium text-[#526158] mb-1">{label}</span>{children}</label>;
+  return <label className="block"><span className="block text-[12px] font-medium text-[#4B5563] mb-1">{label}</span>{children}</label>;
 }
 
 export function Tabs<K extends string>({ tabs, value, onChange }: { tabs: { key: K; label: string }[]; value: K; onChange: (k: K) => void }) {
   return (
-    <div className="flex gap-1 border-b border-[#E0E6DF] mb-3 overflow-x-auto">
+    <div className="flex gap-1 border-b border-[#E5E7EB] mb-3 overflow-x-auto">
       {tabs.map((x) => (
         <button key={x.key} type="button" onClick={() => onChange(x.key)}
-          className={`px-3 py-2 text-[13px] font-medium cursor-pointer whitespace-nowrap border-b-2 ${value === x.key ? 'border-[#163F2E] text-[#163F2E]' : 'border-transparent text-[#718077]'}`}>{x.label}</button>
+          className={`px-3 py-2 text-[13px] font-medium cursor-pointer whitespace-nowrap border-b-2 ${value === x.key ? 'border-[#17452C] text-[#17452C]' : 'border-transparent text-[#6B7280]'}`}>{x.label}</button>
       ))}
     </div>
   );

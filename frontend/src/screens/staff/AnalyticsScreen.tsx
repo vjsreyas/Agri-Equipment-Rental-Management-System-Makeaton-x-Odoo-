@@ -3,9 +3,11 @@ import type { S } from '../../api/client';
 import { api } from '../../api/client';
 import { useApi, useApiMutation } from '../../api/hooks';
 import { ServiceName, villageName } from '../../api/shared';
-import { Field, DataTable, PagedTable, Tabs, rupeesToPaise, useVillages } from '../../components/data';
+import { Field, Tabs, rupeesToPaise, useVillages } from '../../components/data';
 import { Input, QueryState, Select, useToast } from '../../components/kit';
-import { Button, KpiCard, Modal, Panel } from '../../components/ui';
+import { Button, EmptyState, KpiCard, Modal, PageHeader, Panel } from '../../components/ui';
+import { TableOrEmpty as DataTable, PagedList, safePct } from '../../components/L5Parts';
+import { BarChart3, Banknote, Landmark, MapPin, Receipt, Tractor, Users, Wallet } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { useI18n } from '../../i18n';
 import { addDays, localDate, useFmt } from '../../lib/format';
@@ -24,8 +26,10 @@ export function AnalyticsScreen() {
   const [to, setTo] = useState(localDate());
   const [village, setVillage] = useState('');
   const share = useApiMutation('post', '/api/v1/share');
+  const fmt = useFmt();
   const query = { range, village_id: village, ...(range === 'custom' ? { from, to } : {}) };
   const view: View | null = tab === 'fleet' || tab === 'collections' || tab === 'season' || tab === 'payroll' ? tab : null;
+  const kpi = useApi('/api/v1/analytics/collections', { query: query as never }).data;
   const download = async () => {
     if (!view) return;
     try {
@@ -37,11 +41,24 @@ export function AnalyticsScreen() {
     } catch (err) { toast.error(err); }
   };
   return (
-    <Panel title={t('nav.analytics')} action={view && (
+    <div>
+    <PageHeader title={t('nav.analytics')} subtitle={t('analytics.sub')} actions={view && (
       <>
         <Button size="sm" onClick={download}>{t('analytics.csv')}</Button>
         <Button size="sm" disabled={share.isPending} onClick={() => share.mutate({ body: { view, range, ...(range === 'custom' ? { date_from: from, date_to: to } : {}) } }, { onError: toast.error, onSuccess: (r) => toast.push(r.url) })}>{t('analytics.share')}</Button>
-      </>)}>
+      </>)} />
+      {kpi && (kpi.earned_paise + kpi.collected_paise + kpi.outstanding_paise + kpi.deposits_held_paise) === 0 && (
+        <div className="mb-4 bg-white border border-[#E5E7EB] rounded-lg"><EmptyState compact icon={BarChart3} title={t('analytics.empty.kpi')} description={t('analytics.empty.kpiHint')} /></div>
+      )}
+      {kpi && (kpi.earned_paise + kpi.collected_paise + kpi.outstanding_paise + kpi.deposits_held_paise) > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+          <KpiCard label={t('analytics.earned')} value={fmt.money(kpi.earned_paise)} />
+          <KpiCard label={t('analytics.collected')} value={fmt.money(kpi.collected_paise)} tone="emerald" sub={kpi.earned_paise > 0 ? `${fmt.num(safePct(kpi.collected_paise, kpi.earned_paise))}% ${t('analytics.collectionRate')}` : ''} />
+          <KpiCard label={t('analytics.outstanding')} value={fmt.money(kpi.outstanding_paise)} tone="amber" />
+          <KpiCard label={t('analytics.deposits')} value={fmt.money(kpi.deposits_held_paise)} tone="blue" />
+        </div>
+      )}
+      <Panel>
       <div className="flex flex-wrap gap-2 mb-3">
         <Select className="max-w-[10rem]" value={range} onChange={(ev) => setRange(ev.target.value as S<'AnalyticsRange'>)}>
           {(['today', 'week', 'season', 'custom'] as const).map((r) => <option key={r} value={r}>{e('analytics_range', r)}</option>)}
@@ -60,7 +77,8 @@ export function AnalyticsScreen() {
       {tab === 'season' && <Season query={query} />}
       {tab === 'payroll' && <Payroll from={from} to={to} />}
       {tab === 'expenses' && <Expenses />}
-    </Panel>
+      </Panel>
+    </div>
   );
 }
 
@@ -70,7 +88,7 @@ export function MachineTable({ items }: { items: S<'MachineEconomics'>[] }) {
   const { t } = useI18n();
   const fmt = useFmt();
   return (
-    <DataTable rows={items} rowKey={(r) => r.resource.id} cols={[
+    <DataTable icon={Tractor} title={t('analytics.empty.fleet')} hint={t('analytics.empty.fleetHint')} rows={items} rowKey={(r) => r.resource.id} cols={[
       { head: t('b.machine'), cell: (r) => r.resource.name },
       { head: t('analytics.revenue'), cell: (r) => fmt.money(r.revenue_paise), className: 'text-right' },
       { head: t('analytics.wages'), cell: (r) => fmt.money(r.cost_breakdown.wages_paise), className: 'text-right' },
@@ -104,7 +122,7 @@ function Collections({ query }: { query: Q }) {
             <KpiCard label={t('analytics.outstanding')} value={fmt.money(c.outstanding_paise)} />
             <KpiCard label={t('analytics.deposits')} value={fmt.money(c.deposits_held_paise)} />
           </div>
-          <DataTable rows={c.by_village} rowKey={(r) => r.village.id} cols={[
+          <DataTable icon={MapPin} title={t('analytics.empty.villages')} hint={t('analytics.empty.villagesHint')} rows={c.by_village} rowKey={(r) => r.village.id} cols={[
             { head: t('b.village'), cell: (r) => villageName(r.village, pick) },
             { head: t('analytics.farmersDue'), cell: (r) => r.farmers_with_dues, className: 'text-right' },
             { head: t('khata.balance'), cell: (r) => fmt.money(r.outstanding_paise), className: 'text-right' },
@@ -130,26 +148,26 @@ function Season({ query }: { query: Q }) {
         <div className="space-y-5">
           <section>
             <h3 className="font-semibold mb-1">{t('analytics.revenueMonth')}</h3>
-            <DataTable rows={s.revenue_by_service_month} rowKey={(r) => r.service_code + r.month} cols={[
+            <DataTable icon={Receipt} title={t('analytics.empty.revenue')} hint={t('analytics.empty.revenueHint')} rows={s.revenue_by_service_month} rowKey={(r) => r.service_code + r.month} cols={[
               { head: t('b.service'), cell: (r) => <ServiceName code={r.service_code} /> },
               { head: t('analytics.month'), cell: (r) => r.month },
               { head: t('analytics.revenue'), cell: (r) => fmt.money(r.revenue_paise), className: 'text-right' }]} />
           </section>
           <section><h3 className="font-semibold mb-1">{t('analytics.topVillages')}</h3>
-            <DataTable rows={s.top_villages} rowKey={(r) => r.village.id} cols={[
+            <DataTable icon={MapPin} title={t('analytics.empty.villages')} hint={t('analytics.empty.villagesHint')} rows={s.top_villages} rowKey={(r) => r.village.id} cols={[
               { head: t('b.village'), cell: (r) => villageName(r.village, pick) },
               { head: t('khata.balance'), cell: (r) => fmt.money(r.outstanding_paise), className: 'text-right' }]} />
           </section>
           <section><h3 className="font-semibold mb-1">{t('nav.fleet')}</h3><MachineTable items={s.machines} /></section>
           <section><h3 className="font-semibold mb-1">{t('analytics.emis')}</h3>
-            <DataTable rows={s.emis} rowKey={(r) => r.id} cols={[
+            <DataTable icon={Landmark} title={t('analytics.empty.emis')} hint={t('analytics.empty.emisHint')} rows={s.emis} rowKey={(r) => r.id} cols={[
               { head: t('b.machine'), cell: (r) => r.resource.name }, { head: t('analytics.lender'), cell: (r) => r.lender },
               { head: t('analytics.emi'), cell: (r) => fmt.money(r.emi_paise), className: 'text-right' },
               { head: t('analytics.nextDue'), cell: (r) => <span className={r.overdue ? 'text-[#B91C1C] font-semibold' : ''}>{fmt.date(r.next_due_on)}</span> },
               { head: '', cell: (r) => can('settings.write') && r.next_due_on ? <Button size="sm" onClick={() => loan.mutate({ path: { loan_id: r.id }, body: { paid_through: r.next_due_on as string } }, { onError: toast.error })}>{t('analytics.markPaid')}</Button> : null }]} />
           </section>
           <section><h3 className="font-semibold mb-1">{t('analytics.subsidies')}</h3>
-            <DataTable rows={s.subsidies} rowKey={(r) => r.id} cols={[
+            <DataTable icon={Wallet} title={t('analytics.empty.subsidies')} hint={t('analytics.empty.subsidiesHint')} rows={s.subsidies} rowKey={(r) => r.id} cols={[
               { head: t('b.machine'), cell: (r) => r.resource.name }, { head: t('analytics.scheme'), cell: (r) => r.scheme },
               { head: t('b.amount'), cell: (r) => fmt.money(r.amount_paise), className: 'text-right' },
               { head: t('b.status'), cell: (r) => can('settings.write') && r.allowed_transitions.length ? (
@@ -170,7 +188,7 @@ function Payroll({ from, to }: { from: string; to: string }) {
   return (
     <QueryState q={q}>
       {q.data && (
-        <DataTable rows={q.data.lines} rowKey={(r) => r.operator.id} cols={[
+        <DataTable icon={Users} title={t('analytics.empty.payroll')} hint={t('analytics.empty.payrollHint')} rows={q.data.lines} rowKey={(r) => r.operator.id} cols={[
           { head: t('jobs.operator'), cell: (r) => r.operator.name },
           { head: t('jobs.hours'), cell: (r) => fmt.num(r.hours), className: 'text-right' },
           { head: t('analytics.overtime'), cell: (r) => fmt.num(r.overtime_hours), className: 'text-right' },
@@ -188,7 +206,7 @@ function Expenses() {
   return (
     <>
       <div className="mb-2"><Button size="sm" variant="primary" onClick={() => setAdding(true)}>{t('b.add')}</Button></div>
-      <PagedTable path="/api/v1/expenses" rowKey={(r) => r.id} cols={[
+      <PagedList icon={Banknote} title={t('analytics.empty.expenses')} hint={t('analytics.empty.expensesHint')} path="/api/v1/expenses" rowKey={(r) => r.id} cols={[
         { head: t('b.date'), cell: (r) => fmt.date(r.spent_on) }, { head: t('b.machine'), cell: (r) => r.resource?.name ?? '' },
         { head: t('analytics.category'), cell: (r) => r.category }, { head: t('b.amount'), cell: (r) => fmt.money(r.amount_paise), className: 'text-right' },
         { head: t('b.status'), cell: (r) => (r.approved ? t('analytics.approved') : t('analytics.pending')) }]} />

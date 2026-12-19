@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     public_link_secret: str = "dev-public-links"
     public_base_url: str = "http://localhost:8000"
+    legal_contact: str = ""  # shown on the public legal pages, e.g. an email or phone number
     public_web_url: str = ""  # when set, public links point at the web app (/p/...) instead of the raw API
 
     minio_endpoint: str = "minio:9000"
@@ -26,13 +27,16 @@ class Settings(BaseSettings):
     minio_secure: bool = False
 
     ai_mode: str = "fake"
-    stt_provider: str = "sarvam"
+    stt_provider: str = "whisper"
+    stt_model: str = ""
     llm_provider: str = "anthropic"
     llm_model: str = ""
-    sarvam_api_key: str = ""
     openai_api_key: str = ""
     anthropic_api_key: str = ""
     gemini_api_key: str = ""
+    sarvam_api_key: str = ""
+    stt_fallback: str = "sarvam"
+    sarvam_model: str = "saarika:v2.5"
     whatsapp_access_token: str = ""
     whatsapp_phone_number_id: str = ""
     whatsapp_graph_url: str = "https://graph.facebook.com/v21.0"

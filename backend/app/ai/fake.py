@@ -51,12 +51,17 @@ class FakeExtractor:
         if m:
             put("area_value", float(m.group(1)))
         put("area_unit", unit, 0.97 if m else 0.6)
-        put("crop", _find(transcript, CROPS), 0.9)
-        put("service", _find(transcript, SERVICES))
-        for v in cat.villages:
-            if v.lower() in low:
-                put("village", v, 0.94)
-                break
+        svc = _find(transcript, SERVICES)
+        put("service", svc)
+        crop = _find(transcript, CROPS)
+        put("notes", " ".join(x for x in (svc and f"Needs {svc.replace('_', ' ')}", crop and f"for {crop}",
+                                           m and unit and f"on {m.group(1)} {unit}") if x) or "Farmer request", 0.9)
+        for key, pat in (("farmer_name", r"(?:name|naam|नाम)\s*[:\-]?\s*([^,.\n]+)"),
+                         ("location", r"(?:village|location|gaon|gaanv|गाँव|गांव)\s*[:\-]?\s*([^,.\n]+)"),
+                         ("field_name", r"(?:field|khet|खेत)\s*[:\-]?\s*([^,.\n]+)")):
+            mm = re.search(pat, transcript, re.I)
+            if mm:
+                put(key, mm.group(1).strip(), 0.9)
         for w, off in DAYS:
             if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", low):
                 put("preferred_from", (cat.today + timedelta(days=off)).isoformat(), 0.88)

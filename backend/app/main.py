@@ -86,6 +86,8 @@ async def ready():
 
 
 app.include_router(api)
+from app.core.legal import router as legal_router  # noqa: E402
+app.include_router(legal_router)
 
 NO_IDEMPOTENCY = ("/api/v1/auth/", "/api/v1/webhooks/")
 

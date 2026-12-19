@@ -1,0 +1,132 @@
+'''WhatsApp dialogues that need no staff: farmer onboarding and picking a free slot.
+
+Farmers reply with a single number, so nothing here needs typing skill or an LLM.
+All farmer-facing text is a fixed Hindi template.
+'''
+import logging
+import re
+import uuid
+from datetime import datetime
+
+from sqlalchemy import delete, select
+
+from app.core.enums import CallbackReason, ConflictPolicy, ErrorCode, InboundSource, RequestState, TemplateKey
+from app.core.errors import AppError
+from app.core.timeutil import fmt_ist
+from app.farmers.models import Farmer
+from app.intake.models import InboundEvent, Request, WaConversation
+from app.notify.service import queue_message
+
+log = logging.getLogger(__name__)
+HI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+WHATSAPP = (InboundSource.whatsapp_text, InboundSource.whatsapp_voice)
+
+
+def choice(text: str) -> int | None:
+    m = re.fullmatch(r"\s*(\d{1,2})\s*[.)]?\s*", (text or "").translate(HI_DIGITS))
+    return int(m.group(1)) if m else None
+
+
+async def get(db, phone: str) -> WaConversation | None:
+    return (await db.execute(select(WaConversation).where(WaConversation.phone == phone).with_for_update())).scalar_one_or_none()
+
+
+async def _set(db, phone: str, step: str, data: dict) -> None:
+    c = await get(db, phone)
+    if c is None:
+        db.add(WaConversation(phone=phone, step=step, data=data))
+    else:
+        c.step, c.data = step, data
+    await db.flush()
+
+
+async def _end(db, phone: str) -> None:
+    await db.execute(delete(WaConversation).where(WaConversation.phone == phone))
+
+
+async def needs_onboarding(db, phone: str, farmer: Farmer | None) -> bool:
+    'First contact: a number we have never taken a request from and whose village is unknown.'
+    if farmer is not None and farmer.village_id is not None:
+        return False
+    return (await db.execute(select(Request.id).where(Request.phone == phone).limit(1))).first() is None
+
+
+async def start_onboarding(db, ev: InboundEvent, transcript: str, farmer: Farmer | None) -> None:
+    'Ask once for machine + location + field + name in a single message; the first message is kept.'
+    from app.intake.service import find_or_create_farmer
+    farmer = farmer or await find_or_create_farmer(db, ev.phone, None, None)
+    await _set(db, ev.phone, "ask_details", {"first": transcript})
+    await queue_message(db, ev.phone, TemplateKey.onboard_details, {}, farmer.id, dedupe_key=f"onboard_details:{ev.id}")
+
+
+def _slot_opts(slots: list[dict]) -> str:
+    return "\n".join(f"{i} - {s['label']}" for i, s in enumerate(slots, 1))
+
+
+async def handle(db, ev: InboundEvent, transcript: str, stt_name: str) -> bool:
+    'Returns True when the message was an answer inside an open dialogue.'
+    c = await get(db, ev.phone)
+    if c is None:
+        return False
+    farmer = (await db.execute(select(Farmer).where(Farmer.phone == ev.phone))).scalar_one_or_none()
+    fid = farmer and farmer.id
+    if c.step == "ask_details":
+        await _end(db, ev.phone)
+        from app.intake.service import draft_and_book
+        await draft_and_book(db, ev, f"{c.data.get('first', '')}\n{transcript}".strip(), stt_name)
+        return True
+    if c.step == "pick_slot":
+        n = choice(transcript)
+        if n is None:
+            await _end(db, ev.phone)  # a new message, not an answer: handle it normally
+            return False
+        slots = c.data["slots"]
+        if n == 0:
+            from app.intake.service import _callback
+            await _end(db, ev.phone)
+            await _callback(db, ev, CallbackReason.low_confidence, farmer, request_id=uuid.UUID(c.data["request_id"]))
+            return True
+        if n > len(slots):
+            await queue_message(db, ev.phone, TemplateKey.invalid_choice, {"options": _slot_opts(slots)}, fid,
+                                dedupe_key=f"invalid_choice:{ev.id}")
+            return True
+        s = slots[n - 1]
+        await _end(db, ev.phone)
+        await book(db, uuid.UUID(c.data["request_id"]), datetime.fromisoformat(s["start"]), [uuid.UUID(x) for x in s["resource_ids"]])
+        return True
+    return False
+
+
+async def book(db, request_id: uuid.UUID, start: datetime | None = None, resource_ids: list[uuid.UUID] | None = None) -> None:
+    '''Fully automatic WhatsApp booking. Capacity is still guarded only by confirm_booking and the
+    reservation EXCLUDE constraint, so two farmers can never hold the same machine: the loser gets fresh options.'''
+    from app.scheduling.service import create_booking
+    r = await db.get(Request, request_id)
+    if r is None or r.state != RequestState.ready:
+        return
+    ref, phone, farmer_id, pref = r.ref, r.phone, r.farmer_id, r.preferred_from
+    try:
+        async with db.begin_nested():
+            await create_booking(db, None, request_id, start=start, resource_ids=resource_ids)
+        return
+    except AppError as e:
+        await db.refresh(r)
+        if e.code != ErrorCode.SLOT_CONFLICT:
+            log.info("auto-book %s left for staff: %s", ref, e.message)
+            return
+        slots = (e.details or {}).get("next_slots") or []
+    if not slots:
+        try:
+            async with db.begin_nested():
+                await create_booking(db, None, request_id, on_conflict=ConflictPolicy.waitlist)
+        except AppError as e:
+            await db.refresh(r)
+            log.info("auto-waitlist %s left for staff: %s", ref, e.message)
+        return
+    offer = [{"start": s["start"].isoformat(), "resource_ids": [str(x["id"]) for x in s["resources"]],
+              "label": f"{fmt_ist(s['start'], '%d/%m')} {fmt_ist(s['start'], '%H:%M')}–{fmt_ist(s['end'], '%H:%M')}"} for s in slots[:3]]
+    r.extracted = {**(r.extracted or {}), "offer": offer}
+    await _set(db, phone, "pick_slot", {"request_id": str(request_id), "slots": offer})
+    day = fmt_ist(start, "%d/%m") if start else (pref.strftime("%d/%m") if pref else "")
+    await queue_message(db, phone, TemplateKey.slot_options, {"ref": ref, "date": day, "options": _slot_opts(offer)}, farmer_id,
+                        dedupe_key=f"slot_options:{request_id}:{offer[0]['start']}")

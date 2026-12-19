@@ -30,3 +30,11 @@ Rule: add, never rename/remove a published field. Breaking changes are logged he
 - Removed `GET /fuel` and `POST /op/fuel`, fuel drafts from `POST /op/sync`, and the `fuel` field from job cards. Clients should remove retired fuel drafts from their offline queues before syncing.
 - Removed the fuel receipt media purpose and diesel fields from fleet analytics. Fleet CSV no longer includes the `diesel_paise` column. Running cost is calculated from wages, maintenance, and approved expenses.
 - Queue overrides retain their API response and badge fields. Field and request acreage and invoice totals retain their API fields.
+
+## 1.3.0 – WhatsApp automation (2026-12-20)
+- New: `GET /chats` (threads, latest first), `GET /chats/{phone}` (messages both directions; voice notes carry `transcript` and `media_url`).
+- New: `POST /p/bill/{token}/cash` (public, farmer chooses cash to the operator; emits `payment.cash_promised`, sends a Hindi note).
+- Extraction schema (internal, LLM output) is now `notes, service, area_value, area_unit, preferred_from, preferred_to`. Farmer, village
+  and field come from the registered number. `RequestOut.crop`/`group_size` stay in the contract but are null for WhatsApp requests.
+- Complete WhatsApp requests are booked automatically; `RequestOut.state` may already be `converted` when staff first see it.
+- New template keys: `onboard_details`, `slot_options`, `invalid_choice`, `cash_noted`.

@@ -141,6 +141,10 @@ async def invoice_job(db, actor, job_id, terms: PaymentTerms, due_on: date | Non
     check(BOOKING, b.state, B.invoiced)
     b.state = B.invoiced
     await emit(db, actor, "booking.invoiced", "booking", b.id, channels=(CH.board, CH.jobs), data={"ref": b.ref, "state": B.invoiced})
+    from app.notify.service import queue_message
+    farmer = await db.get(Farmer, b.farmer_id)
+    await queue_message(db, farmer.phone, TemplateKey.completed_bill, {"ref": b.ref, "link": bill_url(inv.id)}, farmer.id,
+                        dedupe_key=f"completed_bill:{inv.id}")
     return inv
 
 

@@ -18,6 +18,7 @@ class InboundEvent(Entity):
     phone: Mapped[str | None] = mapped_column(index=True)
     payload: Mapped[dict] = mapped_column(default=dict)
     media_key: Mapped[str | None]
+    transcript: Mapped[str | None]
     received_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
     status: Mapped[InboundStatus] = mapped_column(E(InboundStatus), default=InboundStatus.received)
     error: Mapped[str | None]
@@ -86,3 +87,11 @@ class CallbackTask(Entity):
     done_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("staff_user.id"))
     done_at: Mapped[datetime | None]
     outcome: Mapped[str | None]
+
+
+class WaConversation(Entity):
+    'One open WhatsApp dialogue per phone: first-contact details (ask_details) or a slot choice (pick_slot).'
+    __tablename__ = "wa_conversation"
+    phone: Mapped[str] = mapped_column(unique=True)
+    step: Mapped[str]
+    data: Mapped[dict] = mapped_column(default=dict)

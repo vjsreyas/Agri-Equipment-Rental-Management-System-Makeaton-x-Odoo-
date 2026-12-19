@@ -53,7 +53,7 @@ export function RequireAuth({ perm, roles, login, children }: { perm?: Perm; rol
   const { me, loading, can } = useAuth();
   const { t } = useI18n();
   const loc = useLocation();
-  if (loading) return <div className="p-8 text-[13px] text-[#718077]">{t('common.loading')}</div>;
+  if (loading) return <div className="p-8 text-[13px] text-[#6B7280]">{t('common.loading')}</div>;
   if (!me) return <Navigate to={login} replace state={{ from: loc.pathname }} />;
   if ((roles && !roles.includes(me.role)) || !can(perm)) {
     return <div className="p-8 text-[14px] text-[#991B1B]">{t('common.forbidden')}</div>;

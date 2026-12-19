@@ -66,6 +66,16 @@ async def count(db, table):
     return (await db.execute(text(f"SELECT count(*) FROM {table}"))).scalar()
 
 
+async def registered(db, v=None):
+    'Farmers are onboarded on WhatsApp first (name + village), so most intake tests start from a registered number.'
+    from app.farmers.models import Village
+    v = v or (await db.execute(select(Village).where(Village.name == "Rampur"))).scalar_one_or_none() or await fx.village(db)
+    f = Farmer(name="Ramu Patel", phone="+" + PHONE, village_id=v.id)
+    db.add(f)
+    await db.flush()
+    return f
+
+
 async def only_request(db):
     return (await db.execute(text("SELECT id FROM request"))).scalar_one()
 
@@ -73,7 +83,7 @@ async def only_request(db):
 async def test_at01_hindi_voice_note_becomes_request(owner_db, client, _env):
     db = owner_db
     mgr = await fx.user(db)
-    await fx.village(db)
+    await registered(db)
     await db.commit()
     FakeWhatsApp.media["m1"] = ("Rampur se bol raha hoon, 12 bigha soybean, kal seed drill chahiye.".encode(), "audio/ogg")
     r = await post_wa(client, envelope())
@@ -82,28 +92,30 @@ async def test_at01_hindi_voice_note_becomes_request(owner_db, client, _env):
     await drain()
     rid = await only_request(db)
     body = (await client.get(f"/api/v1/requests/{rid}", headers=fx.auth(mgr))).json()
-    assert body["village"]["name"] == "Rampur" and body["crop"] == "soybean" and body["service_code"] == "seed_drill"
+    assert body["village"]["name"] == "Rampur" and body["crop"] is None and body["service_code"] == "seed_drill"
+    assert "seed drill" in body["notes"] and "soybean" in body["notes"]
     assert body["area_value"] == "12.000" and body["area_unit"] == "bigha"
     assert body["land_factor"] == "0.6250" and body["acres"] == "7.500"
     assert body["preferred_from"] == (ist_today() + timedelta(days=1)).isoformat()
-    assert body["state"] == "ready" and body["needs_review"] is False
-    assert {"village", "area_value", "area_unit", "service", "preferred_date", "crop"} <= set(body["confidence"])
+    # complete WhatsApp request is booked automatically; with no fleet it joins the queue
+    assert body["state"] == "converted" and body["needs_review"] is False and body["booking_id"]
+    assert {"area_value", "area_unit", "service", "preferred_date"} <= set(body["confidence"])
     assert body["media_key"] and body["media_key"] in _env and body["transcript"]
-    assert len(FakeWhatsApp.sent) == 1 and body["ref"] in FakeWhatsApp.sent[0][1] and "आपका अनुरोध मिल गया" in FakeWhatsApp.sent[0][1]
-    assert (await db.execute(text("SELECT state FROM outbox_message"))).scalar() == "sent"
+    sent = [b for _, b in FakeWhatsApp.sent]
+    assert any(body["ref"] in b and "आपका अनुरोध मिल गया" in b for b in sent) and any("कतार" in b for b in sent)
 
 
 async def test_at02_same_webhook_twice(owner_db, client):
     db = owner_db
-    await fx.village(db)
+    await registered(db)
     await db.commit()
     a = await post_wa(client, envelope())
     b = await post_wa(client, envelope())
     assert a.status_code == b.status_code == 200 and b.json()["status"] == "duplicate"
     assert a.json()["event_id"] == b.json()["event_id"]
     await drain()
-    assert await count(db, "inbound_event") == 1 and await count(db, "request") == 1 and await count(db, "outbox_message") == 1
-    assert len(FakeWhatsApp.sent) == 1
+    assert await count(db, "inbound_event") == 1 and await count(db, "request") == 1 and await count(db, "booking") == 1
+    assert len(FakeWhatsApp.sent) == await count(db, "outbox_message") == 2
 
 
 async def test_at03_missed_call_is_a_callback_only(owner_db, client):
@@ -138,10 +150,9 @@ async def test_at04_returning_farmer_matched_and_field_suggested(owner_db, clien
     rid = await only_request(db)
     body = (await client.get(f"/api/v1/requests/{rid}", headers=fx.auth(mgr))).json()
     assert body["farmer"]["id"] == str(f.id) and await count(db, "farmer") == 1
-    assert body["field_id"] is None
+    assert body["field_id"] == str(field.id)  # the only saved field is used when no area was said
     assert [x["id"] for x in body["suggested_fields"]] == [str(field.id)]
-    assert body["village"]["name"] == "Rampur"
-    assert len(FakeWhatsApp.sent) == 1
+    assert body["village"]["name"] == "Rampur" and body["acres"] == "7.500"
 
 
 async def test_at05_group_request_for_20_families(owner_db, client):
@@ -189,13 +200,15 @@ class Stub:
 
 @pytest.mark.parametrize("raw,invalid", [
     ("not json at all {{", "llm_output"),
-    ('{"service": {"value": "hot_air_balloon", "confidence": 0.99}, "village": {"value": "Rampur", "confidence": 0.9}}', "service_code"),
+    ('{"service": {"value": "hot_air_balloon", "confidence": 0.99}}', "service_code"),
     ('{"unexpected_key": 1}', "llm_output"),
 ])
 async def test_at27_invalid_llm_output_flagged_nothing_guessed(owner_db, client, monkeypatch, raw, invalid):
     db = owner_db
     mgr = await fx.user(db)
     await fx.village(db)
+    await db.commit()
+    await registered(db)
     await db.commit()
     monkeypatch.setattr(ai, "get_extractor", lambda: Stub(raw))
     await post_wa(client, envelope())
@@ -248,3 +261,17 @@ async def test_inbox_orders_by_original_receipt_and_removes_mock(owner_db, clien
     page = (await client.get("/api/v1/inbox?limit=2", headers=fx.auth(mgr))).json()
     rest = (await client.get(f"/api/v1/inbox?limit=2&cursor={page['next_cursor']}", headers=fx.auth(mgr))).json()
     assert len(page["items"]) == 2 and [i["kind"] for i in rest["items"]] == ["callback"] and rest["next_cursor"] is None
+
+
+async def test_followup_from_same_phone_folds_into_open_request(owner_db, client):
+    db = owner_db
+    await registered(db)
+    await db.commit()
+    FakeWhatsApp.media["m1"] = (b"12 bigha seed drill chahiye", "audio/ogg")
+    FakeWhatsApp.media["m2"] = (b"kal aa jana", "audio/ogg")
+    await post_wa(client, envelope(msg_id="wamid.a"))
+    await drain()
+    await post_wa(client, envelope(msg_id="wamid.b", kind="audio", media="m2"))
+    await drain()
+    assert await count(db, "inbound_event") == 2 and await count(db, "request") == 1
+    assert (await db.execute(text("SELECT state FROM request"))).scalar() == "converted"

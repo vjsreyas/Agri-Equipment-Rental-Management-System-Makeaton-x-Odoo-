@@ -2366,6 +2366,209 @@
         }
       }
     },
+    "/api/v1/chats": {
+      "get": {
+        "tags": [
+          "intake"
+        ],
+        "summary": "WhatsApp threads, latest first (both directions)",
+        "operationId": "chats_api_v1_chats_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 300,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatThreadPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chats/{phone}": {
+      "get": {
+        "tags": [
+          "intake"
+        ],
+        "summary": "One WhatsApp thread, oldest first, voice notes with transcript",
+        "operationId": "chat_thread_api_v1_chats__phone__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "phone",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Phone"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "default": 300,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessagePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/requests": {
       "post": {
         "tags": [
@@ -11686,6 +11889,98 @@
         }
       }
     },
+    "/api/v1/p/bill/{token}/cash": {
+      "post": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Farmer chooses to pay cash to the operator (staff records the payment when collected)",
+        "operationId": "bill_cash_api_v1_p_bill__token__cash_post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Client-generated unique key. Retries with the same key replay the first response."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/p/queue/{token}": {
       "get": {
         "tags": [
@@ -13704,6 +13999,276 @@
         ],
         "title": "CallbackReason"
       },
+      "ChatMessage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Inbound event id or outbox message id."
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction",
+            "description": "'in' (from farmer) or 'out' (sent by us)."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "Inbound source (whatsapp_text, whatsapp_voice, missed_call...) or outbound template key."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "Received or sent time."
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Text body (typed message or outbound message)."
+          },
+          "transcript": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transcript",
+            "description": "Speech-to-text transcript for voice notes."
+          },
+          "media_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Url",
+            "description": "Short-lived playback URL for voice notes."
+          },
+          "request_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Ref",
+            "description": "Request created from this message."
+          },
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "Inbound processing status or outbox delivery state."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "direction",
+          "kind",
+          "at",
+          "state"
+        ],
+        "title": "ChatMessage",
+        "examples": [
+          {
+            "at": "2026-12-19T03:30:00Z",
+            "direction": "in",
+            "id": "a2b3c4d5-e6f7-4018-9293-a4b5c6d7e801",
+            "kind": "whatsapp_voice",
+            "media_url": "http://localhost:9000/dharti/voice_note/a1.ogg",
+            "request_ref": "AG-1042",
+            "state": "linked",
+            "transcript": "Rampur se bol raha hoon, kal seed drill chahiye."
+          }
+        ]
+      },
+      "ChatMessagePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Items of this page, in the list's documented sort order."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Opaque cursor for the next page; null on the last page."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ChatMessagePage",
+        "examples": [
+          {
+            "items": [
+              {
+                "at": "2026-12-19T03:30:00Z",
+                "direction": "in",
+                "id": "a2b3c4d5-e6f7-4018-9293-a4b5c6d7e801",
+                "kind": "whatsapp_voice",
+                "media_url": "http://localhost:9000/dharti/voice_note/a1.ogg",
+                "request_ref": "AG-1042",
+                "state": "linked",
+                "transcript": "Rampur se bol raha hoon, kal seed drill chahiye."
+              }
+            ]
+          }
+        ]
+      },
+      "ChatThread": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "description": "Farmer WhatsApp number (thread key)."
+          },
+          "farmer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Id",
+            "description": "Registered farmer, if any."
+          },
+          "farmer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Name",
+            "description": "Farmer name."
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last At",
+            "description": "Time of the latest message in either direction."
+          },
+          "last_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Text",
+            "description": "Latest message text or voice transcript."
+          },
+          "last_direction": {
+            "type": "string",
+            "title": "Last Direction",
+            "description": "'in' (from farmer) or 'out' (sent by us)."
+          },
+          "message_count": {
+            "type": "integer",
+            "title": "Message Count",
+            "description": "Messages in the thread."
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone",
+          "last_at",
+          "last_direction",
+          "message_count"
+        ],
+        "title": "ChatThread",
+        "examples": [
+          {
+            "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+            "farmer_name": "Ramu Patel",
+            "last_at": "2026-12-19T03:30:00Z",
+            "last_direction": "in",
+            "last_text": "कल सीड ड्रिल चाहिए",
+            "message_count": 7,
+            "phone": "+919826012345"
+          }
+        ]
+      },
+      "ChatThreadPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChatThread"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Items of this page, in the list's documented sort order."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Opaque cursor for the next page; null on the last page."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ChatThreadPage",
+        "examples": [
+          {
+            "items": [
+              {
+                "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+                "farmer_name": "Ramu Patel",
+                "last_at": "2026-12-19T03:30:00Z",
+                "last_direction": "in",
+                "last_text": "कल सीड ड्रिल चाहिए",
+                "message_count": 7,
+                "phone": "+919826012345"
+              }
+            ]
+          }
+        ]
+      },
       "CheckinIn": {
         "properties": {
           "condition": {
@@ -15147,7 +15712,11 @@
               "tool_due_reminder",
               "tool_overdue",
               "weather_hold",
-              "owner_snapshot"
+              "owner_snapshot",
+              "onboard_details",
+              "slot_options",
+              "invalid_choice",
+              "cash_noted"
             ],
             "ticket_states": [
               "open",
@@ -19795,6 +20364,25 @@
           }
         ]
       },
+      "OkOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Always true when the operation succeeded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "OkOut",
+        "examples": [
+          {
+            "ok": true
+          }
+        ]
+      },
       "OpFarmer": {
         "properties": {
           "name": {
@@ -24009,6 +24597,11 @@
             "title": "Upi Id",
             "description": "UPI id shown on bills."
           },
+          "farmer_language": {
+            "type": "string",
+            "title": "Farmer Language",
+            "description": "Language of WhatsApp messages to farmers: hi (default) or en (for testing)."
+          },
           "surge": {
             "$ref": "#/components/schemas/SurgeOut",
             "description": "Surge mode state."
@@ -24030,6 +24623,7 @@
           "downtime_default_billable",
           "tax_rate_pct",
           "upi_id",
+          "farmer_language",
           "surge"
         ],
         "title": "SettingsOut",
@@ -24040,6 +24634,7 @@
             "depot_lat": 22.7533,
             "depot_lng": 75.8937,
             "downtime_default_billable": false,
+            "farmer_language": "hi",
             "holidays": [
               "2026-12-25"
             ],
@@ -24230,6 +24825,19 @@
             ],
             "title": "Upi Id",
             "description": "UPI id."
+          },
+          "farmer_language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(hi|en)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Language",
+            "description": "hi or en."
           }
         },
         "type": "object",
@@ -25958,7 +26566,11 @@
           "tool_due_reminder",
           "tool_overdue",
           "weather_hold",
-          "owner_snapshot"
+          "owner_snapshot",
+          "onboard_details",
+          "slot_options",
+          "invalid_choice",
+          "cash_noted"
         ],
         "title": "TemplateKey"
       },

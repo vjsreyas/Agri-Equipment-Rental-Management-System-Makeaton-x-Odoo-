@@ -18,17 +18,16 @@ class Scored(BaseModel):
 class Extraction(BaseModel):
     'Strict schema the LLM must return (INT-02 step 3). Unknown keys are rejected.'
     model_config = {"extra": "forbid"}
+    # Name, location and field are only said on a farmer's first message; they stay empty afterwards.
     farmer_name: Scored = Scored()
-    village: Scored = Scored()
-    field_ref: Scored = Scored()
+    location: Scored = Scored()
+    field_name: Scored = Scored()
+    notes: Scored = Scored()
+    service: Scored = Scored()
     area_value: Scored = Scored()
     area_unit: Scored = Scored()
-    crop: Scored = Scored()
-    service: Scored = Scored()
     preferred_from: Scored = Scored()
     preferred_to: Scored = Scored()
-    group_size: Scored = Scored()
-    notes: Scored = Scored()
 
 
 def parse_extraction(raw: str) -> Extraction | None:
@@ -48,6 +47,7 @@ class Catalogue(BaseModel):
     services: list[str]
     units: list[str]
     villages: list[str]
+    service_labels: dict[str, str] = {}
 
 
 class SpeechToText(Protocol):

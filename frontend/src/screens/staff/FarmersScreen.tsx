@@ -2,9 +2,11 @@ import { useState } from 'react';
 import type { S } from '../../api/client';
 import { useApi, useApiMutation } from '../../api/hooks';
 import { ServiceName, villageName } from '../../api/shared';
-import { Field, DataTable, PagedTable, useVillages } from '../../components/data';
+import { Field, DataTable, usePaged, useVillages } from '../../components/data';
 import { Input, QueryState, Select, useToast } from '../../components/kit';
-import { Button, Modal, Panel, StatusTag } from '../../components/ui';
+import { Button, EmptyState, Modal, PageHeader, SidePane, StatusTag } from '../../components/ui';
+import { ListBody, useEscClose, usePanePref } from '../../components/L3Parts';
+import { CalendarX, MapPin, MessageSquare, Plus, Search, Users } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { useFmt } from '../../lib/format';
 import { useAuth } from '../../auth/AuthContext';
@@ -19,25 +21,52 @@ export function FarmersScreen() {
   const [village, setVillage] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [pane, setPane] = usePanePref('farmers', 'detail', true);
+  const list = usePaged('/api/v1/farmers', { q, village_id: village });
+  const filtered = !!(q || village);
+  useEscClose(pane && !!open, () => setPane(false));
+  const addBtn = <Button variant="primary" size="sm" onClick={() => setAdding(true)}><Plus className="w-4 h-4" />{t('b.add')}</Button>;
   return (
-    <Panel title={t('nav.farmers')} action={<Button variant="primary" size="sm" onClick={() => setAdding(true)}>{t('b.add')}</Button>}>
-      <div className="flex flex-wrap gap-2 mb-3">
-        <Input className="max-w-xs" placeholder={t('b.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select className="max-w-xs" value={village} onChange={(e) => setVillage(e.target.value)}>
-          <option value="">{t('b.all')}</option>
-          {villages.map((v) => <option key={v.id} value={v.id}>{pick(v.name, v.name_hi)}</option>)}
-        </Select>
+    <>
+      <PageHeader title={t('nav.farmers')} subtitle={t('l3.farmers.sub')} actions={addBtn} />
+      <div className="flex flex-col xl:flex-row gap-4 items-stretch xl:items-start">
+        <div className="flex-1 min-w-0 bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
+          <div className="flex flex-wrap gap-2 p-3 border-b border-[#E5E7EB]">
+            <Input className="flex-1 min-w-[10rem] max-w-xs" placeholder={t('b.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+            <Select className="max-w-[12rem]" value={village} onChange={(e) => setVillage(e.target.value)}>
+              <option value="">{t('b.village')}: {t('b.all')}</option>
+              {villages.map((v) => <option key={v.id} value={v.id}>{pick(v.name, v.name_hi)}</option>)}
+            </Select>
+          </div>
+          <ListBody q={list} empty={filtered
+            ? { icon: Search, title: t('l3.farmers.noMatch'), description: t('l3.farmers.noMatchHint'), action: <Button size="sm" onClick={() => { setQ(''); setVillage(''); }}>{t('l3.clearFilters')}</Button> }
+            : { icon: Users, title: t('l3.farmers.empty'), description: t('l3.farmers.emptyHint'), action: addBtn }}>
+            <ul className="divide-y divide-[#F3F4F6]">
+              {list.items.map((r) => (
+                <li key={r.id}>
+                  <button type="button" onClick={() => { setOpen(r.id); setPane(true); }}
+                    className={`w-full text-left px-4 py-3 flex items-center gap-3 cursor-pointer hover:bg-[#F9FAFB] ${open === r.id ? 'bg-[#F0F7F2]' : ''}`}>
+                    <span className="w-9 h-9 shrink-0 rounded-full bg-[#E8F1EB] text-[#17452C] flex items-center justify-center text-[13px] font-semibold">{(r.name.trim()[0] ?? '?').toUpperCase()}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-medium text-[#111827] truncate">{r.name}</span>
+                      <span className="block text-[12px] text-[#6B7280] truncate">{r.phone}{villageName(r.village, pick) ? ` · ${villageName(r.village, pick)}` : ''}</span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block text-[11px] text-[#6B7280]">{t('farmers.balance')}</span>
+                      <span className="block text-[13px] font-medium tabular-nums">{fmt.money(r.balance_paise)}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </ListBody>
+        </div>
+        <SidePane open={pane} onToggle={() => setPane(!pane)} title={t('l3.farmers.pane')} width="xl:w-[420px] w-full" closeLabel={t('common.close')} openLabel={t('l3.open')}>
+          {open ? <FarmerDetail key={open} id={open} /> : <EmptyState icon={Users} compact title={t('l3.farmers.pick')} description={t('l3.farmers.pickHint')} />}
+        </SidePane>
       </div>
-      <PagedTable path="/api/v1/farmers" query={{ q, village_id: village }} rowKey={(r) => r.id} onRow={(r) => setOpen(r.id)}
-        cols={[
-          { head: t('b.name'), cell: (r) => <span className="font-medium">{r.name}</span> },
-          { head: t('b.phone'), cell: (r) => r.phone },
-          { head: t('b.village'), cell: (r) => villageName(r.village, pick) },
-          { head: t('farmers.balance'), cell: (r) => <span className="tabular-nums">{fmt.money(r.balance_paise)}</span>, className: 'text-right' },
-        ]} />
-      {open && <FarmerDetail id={open} onClose={() => setOpen(null)} />}
       {adding && <FarmerForm onClose={() => setAdding(false)} />}
-    </Panel>
+    </>
   );
 }
 
@@ -115,7 +144,7 @@ function FieldForm({ farmerId, field, onClose }: { farmerId: string; field?: S<'
   );
 }
 
-function FarmerDetail({ id, onClose }: { id: string; onClose: () => void }) {
+function FarmerDetail({ id }: { id: string }) {
   const { t, pick, e } = useI18n();
   const fmt = useFmt();
   const { can } = useAuth();
@@ -124,44 +153,48 @@ function FarmerDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const [fieldEdit, setFieldEdit] = useState<S<'FieldOut'> | 'new' | null>(null);
   const f = d.data;
   return (
-    <Modal open title={f?.name ?? t('nav.farmers')} subtitle={f ? `${f.phone} · ${villageName(f.village, pick)}` : undefined} onClose={onClose} width="max-w-3xl">
+    <div className="p-4 min-w-0">
       <QueryState q={d}>
         {f && (
-          <div className="space-y-4 text-[13px]">
-            <div className="flex flex-wrap gap-4 items-center">
+          <div className="space-y-4 text-[13px] min-w-0 break-words">
+            <div>
+              <div className="text-[16px] font-semibold text-[#111827] break-words">{f.name}</div>
+              <div className="text-[12px] text-[#6B7280] break-words">{f.phone}{villageName(f.village, pick) ? ` · ${villageName(f.village, pick)}` : ''}</div>
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
               <span>{t('farmers.balance')}: <b className="tabular-nums">{fmt.money(f.balance_paise)}</b></span>
               <span>{t('farmers.deposit')}: <b className="tabular-nums">{fmt.money(f.deposit_held_paise)}</b></span>
               <Button size="sm" onClick={() => setEditing(true)}>{t('b.edit')}</Button>
             </div>
             <section>
               <div className="flex justify-between mb-1"><h3 className="font-semibold">{t('farmers.fields')}</h3><Button size="sm" onClick={() => setFieldEdit('new')}>{t('b.add')}</Button></div>
-              <DataTable rows={f.fields} rowKey={(r) => r.id} onRow={(r) => setFieldEdit(r)} cols={[
+              {f.fields.length === 0 ? <EmptyState compact icon={MapPin} title={t('l3.farmers.noFields')} description={t('l3.farmers.noFieldsHint')} /> : <DataTable rows={f.fields} rowKey={(r) => r.id} onRow={(r) => setFieldEdit(r)} cols={[
                 { head: t('farmers.label'), cell: (r) => r.label ?? '' },
                 { head: t('b.village'), cell: (r) => villageName(r.village, pick) },
                 { head: t('farmers.area'), cell: (r) => `${fmt.num(r.raw_area)} ${e('land_unit', r.raw_unit)}` },
                 { head: t('farmers.acres'), cell: (r) => fmt.acres(r.acres) },
-              ]} />
+              ]} />}
             </section>
             <section>
               <h3 className="font-semibold mb-1">{t('farmers.bookings')}</h3>
-              <DataTable rows={f.recent_bookings} rowKey={(r) => r.id} cols={[
+              {f.recent_bookings.length === 0 ? <EmptyState compact icon={CalendarX} title={t('l3.farmers.noBookings')} /> : <DataTable rows={f.recent_bookings} rowKey={(r) => r.id} cols={[
                 { head: t('farmers.ref'), cell: (r) => r.ref },
                 { head: t('b.service'), cell: (r) => <ServiceName code={r.service_code} /> },
                 { head: t('b.status'), cell: (r) => <StatusTag label={e('booking_state', r.state)} /> },
                 { head: t('b.date'), cell: (r) => fmt.dateTime(r.job_start) },
                 { head: t('farmers.acres'), cell: (r) => fmt.acres(r.acres) },
-              ]} />
+              ]} />}
             </section>
             <section>
               <h3 className="font-semibold mb-1">{t('farmers.messages')}</h3>
-              <ul className="space-y-1.5 max-h-52 overflow-auto">
+              {f.messages.length === 0 ? <EmptyState compact icon={MessageSquare} title={t('l3.farmers.noMessages')} /> : <ul className="space-y-1.5 max-h-52 overflow-auto">
                 {f.messages.map((m) => (
-                  <li key={m.id} className="border border-[#E0E6DF] rounded-lg p-2">
-                    <div className="text-[11px] text-[#738279]">{fmt.dateTime(m.created_at)} · {e('outbox_state', m.state)}</div>
+                  <li key={m.id} className="border border-[#E5E7EB] rounded-lg p-2">
+                    <div className="text-[11px] text-[#6B7280]">{fmt.dateTime(m.created_at)} · {e('outbox_state', m.state)}</div>
                     <div>{m.body}</div>
                   </li>
                 ))}
-              </ul>
+              </ul>}
             </section>
             {can('payments.record') || can('khata.read') ? <StatementLink id={f.id} /> : null}
           </div>
@@ -169,7 +202,7 @@ function FarmerDetail({ id, onClose }: { id: string; onClose: () => void }) {
       </QueryState>
       {editing && f && <FarmerForm farmer={f as unknown as Farmer} onClose={() => setEditing(false)} />}
       {fieldEdit && <FieldForm farmerId={id} field={fieldEdit === 'new' ? undefined : fieldEdit} onClose={() => setFieldEdit(null)} />}
-    </Modal>
+    </div>
   );
 }
 

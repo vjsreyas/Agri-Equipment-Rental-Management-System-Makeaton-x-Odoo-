@@ -2,9 +2,12 @@ import { useState } from 'react';
 import type { S } from '../../api/client';
 import { useApi, useApiMutation } from '../../api/hooks';
 import { villageName } from '../../api/shared';
-import { Field, FarmerPicker, PagedTable, Tabs, rupeesToPaise, useVillages } from '../../components/data';
+import { Field, FarmerPicker, Tabs, rupeesToPaise, useVillages } from '../../components/data';
 import { Input, Select, useToast } from '../../components/kit';
-import { Button, Modal, Panel, StatusTag } from '../../components/ui';
+import { Button, EmptyState, KpiCard, Modal, PageHeader, Panel, SidePane, StatusTag } from '../../components/ui';
+import { PagedList, usePane } from '../../components/L5Parts';
+import { QueryState } from '../../components/kit';
+import { Banknote, FileText, BookOpen, Bell, Users, ReceiptText } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { useI18n } from '../../i18n';
 import { useFmt } from '../../lib/format';
@@ -16,18 +19,35 @@ export function KhataScreen() {
   const { can } = useAuth();
   const [tab, setTab] = useState<Tab>('khata');
   const [pay, setPay] = useState<{ farmer?: string } | null>(null);
+  const q = useApi('/api/v1/analytics/collections', { query: { range: 'season' } as never });
+  const fmt = useFmt();
+  const c = q.data;
+  const pct = (n: number) => (c && c.earned_paise > 0 ? `${fmt.num((n * 100) / c.earned_paise)}% ` : '');
   return (
-    <Panel title={t('nav.khata')} action={can('payments.record') ? <Button variant="primary" size="sm" onClick={() => setPay({})}>{t('khata.record')}</Button> : undefined}>
-      <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'khata', label: t('nav.khata') }, { key: 'payments', label: t('khata.payments') }, { key: 'invoices', label: t('khata.invoices') },
-        { key: 'ledger', label: t('khata.ledger') }, { key: 'reminders', label: t('khata.reminders') }]} />
-      {tab === 'khata' && <Dues onPay={(farmer) => setPay({ farmer })} />}
-      {tab === 'payments' && <Payments />}
-      {tab === 'invoices' && <Invoices />}
-      {tab === 'ledger' && <Ledger />}
-      {tab === 'reminders' && <Reminders />}
+    <div>
+      <PageHeader title={t('nav.khata')} subtitle={t('khata.sub')} actions={can('payments.record') ? <Button variant="primary" size="sm" onClick={() => setPay({})}>{t('khata.record')}</Button> : undefined} />
+      {c && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+          <KpiCard label={t('analytics.earned')} value={fmt.money(c.earned_paise)} />
+          <KpiCard label={t('analytics.collected')} value={fmt.money(c.collected_paise)} tone="emerald" sub={`${pct(c.collected_paise)}${t('khata.collectedPct')}`} />
+          <KpiCard label={t('analytics.outstanding')} value={fmt.money(c.outstanding_paise)} tone="amber" sub={`${pct(c.outstanding_paise)}${t('khata.creditPct')}`} />
+          <KpiCard label={t('khata.depositsHeld')} value={fmt.money(c.deposits_held_paise)} tone="blue" />
+        </div>
+      )}
+      <Panel noPadding>
+        <div className="p-4">
+          <Tabs value={tab} onChange={setTab} tabs={[
+            { key: 'khata', label: t('nav.khata') }, { key: 'payments', label: t('khata.payments') }, { key: 'invoices', label: t('khata.invoices') },
+            { key: 'ledger', label: t('khata.ledger') }, { key: 'reminders', label: t('khata.reminders') }]} />
+          {tab === 'khata' && <Dues onPay={(farmer) => setPay({ farmer })} />}
+          {tab === 'payments' && <Payments />}
+          {tab === 'invoices' && <Invoices />}
+          {tab === 'ledger' && <Ledger />}
+          {tab === 'reminders' && <Reminders />}
+        </div>
+      </Panel>
       {pay && <PaymentForm farmer={pay.farmer} onClose={() => setPay(null)} />}
-    </Panel>
+    </div>
   );
 }
 
@@ -38,16 +58,19 @@ function Dues({ onPay }: { onPay: (farmer: string) => void }) {
   const villages = useVillages();
   const [village, setVillage] = useState('');
   const [wo, setWo] = useState<S<'KhataRow'> | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [open, toggle] = usePane('khata', 'statement', true);
   return (
-    <>
+    <div className="flex flex-col xl:flex-row gap-4 items-start">
+      <div className="min-w-0 flex-1 w-full">
       <div className="mb-3">
         <Select className="max-w-xs" value={village} onChange={(ev) => setVillage(ev.target.value)}>
           <option value="">{t('b.all')}</option>
           {villages.map((v) => <option key={v.id} value={v.id}>{pick(v.name, v.name_hi)}</option>)}
         </Select>
       </div>
-      <PagedTable path="/api/v1/khata" query={{ village_id: village }} rowKey={(r) => r.farmer.id} cols={[
-        { head: t('b.farmer'), cell: (r) => <>{r.farmer.name}<div className="text-[11px] text-[#738279]">{r.farmer.phone}</div></> },
+      <PagedList icon={Users} title={t('khata.empty.dues')} hint={t('khata.empty.duesHint')} path="/api/v1/khata" query={{ village_id: village }} rowKey={(r) => r.farmer.id} cols={[
+        { head: t('b.farmer'), cell: (r) => <>{r.farmer.name}<div className="text-[11px] text-[#6B7280]">{r.farmer.phone}</div></> },
         { head: t('b.village'), cell: (r) => villageName(r.village, pick) },
         { head: t('khata.balance'), cell: (r) => <b className="tabular-nums">{fmt.money(r.balance_paise)}</b>, className: 'text-right' },
         { head: '0–30', cell: (r) => fmt.money(r.ageing.d0_30_paise), className: 'text-right' },
@@ -57,12 +80,49 @@ function Dues({ onPay }: { onPay: (farmer: string) => void }) {
         { head: t('khata.remindersSent'), cell: (r) => r.reminders_sent },
         { head: '', cell: (r) => (
           <div className="flex gap-1">
+            <Button size="sm" onClick={() => setSel(r.farmer.id)}>{t('khata.openStatement')}</Button>
             {can('payments.record') && <Button size="sm" onClick={() => onPay(r.farmer.id)}>{t('khata.record')}</Button>}
             {can('ledger.void') && r.balance_paise > 0 && <Button size="sm" variant="danger" onClick={() => setWo(r)}>{t('khata.writeOff')}</Button>}
           </div>) },
       ]} />
       {wo && <WriteOff row={wo} onClose={() => setWo(null)} />}
-    </>
+      </div>
+      <SidePane open={open} onToggle={toggle} title={t('khata.statement')} width="xl:w-[340px] w-full" closeLabel={t('common.close')} openLabel={t('common.open')}>
+        {sel ? <Statement id={sel} onClear={() => setSel(null)} /> : <EmptyState compact icon={ReceiptText} title={t('khata.statementPick')} description={t('khata.statementPickHint')} />}
+      </SidePane>
+    </div>
+  );
+}
+
+function Statement({ id, onClear }: { id: string; onClear: () => void }) {
+  const { t } = useI18n();
+  const fmt = useFmt();
+  const q = useApi('/api/v1/farmers/{farmer_id}/statement', { path: { farmer_id: id } } as never);
+  const d = q.data as S<'StatementOut'> | undefined;
+  return (
+    <QueryState q={q}>
+      {d && (
+        <div className="p-4 space-y-3 min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0"><div className="font-semibold text-[13px] truncate">{d.farmer.name}</div><div className="text-[11px] text-[#6B7280] break-words">{d.farmer.phone}</div></div>
+            <Button size="sm" onClick={onClear}>{t('common.close')}</Button>
+          </div>
+          <div className="grid grid-cols-3 gap-2 text-[12px]">
+            <div><div className="text-[#6B7280]">{t('khata.billed')}</div><b className="tabular-nums">{fmt.money(d.total_billed_paise)}</b></div>
+            <div><div className="text-[#6B7280]">{t('khata.paid')}</div><b className="tabular-nums">{fmt.money(d.total_paid_paise)}</b></div>
+            <div><div className="text-[#6B7280]">{t('khata.balance')}</div><b className="tabular-nums">{fmt.money(d.balance_paise)}</b></div>
+          </div>
+          {d.lines.length === 0 ? <EmptyState compact icon={ReceiptText} title={t('khata.statementEmpty')} description={t('khata.statementEmptyHint')} /> : (
+            <ul className="divide-y divide-[#F3F4F6] text-[12px]">
+              {d.lines.map((l, i) => (
+                <li key={i} className="py-2 flex justify-between gap-2">
+                  <div className="min-w-0"><div className="break-words">{l.description}</div><div className="text-[11px] text-[#6B7280]">{fmt.date(l.date)}</div></div>
+                  <div className="text-right tabular-nums shrink-0">{l.debit_paise > 0 ? <div>{t('khata.debit')} {fmt.money(l.debit_paise)}</div> : null}{l.credit_paise > 0 ? <div className="text-[#166534]">{t('khata.credit')} {fmt.money(l.credit_paise)}</div> : null}</div>
+                </li>))}
+            </ul>)}
+        </div>
+      )}
+    </QueryState>
   );
 }
 
@@ -125,7 +185,7 @@ function Payments() {
   const { t, e } = useI18n();
   const fmt = useFmt();
   return (
-    <PagedTable path="/api/v1/payments" rowKey={(r) => r.id} cols={[
+    <PagedList icon={Banknote} title={t('khata.empty.payments')} hint={t('khata.empty.paymentsHint')} path="/api/v1/payments" rowKey={(r) => r.id} cols={[
       { head: t('b.date'), cell: (r) => fmt.dateTime(r.received_at) },
       { head: t('b.farmer'), cell: (r) => r.farmer.name },
       { head: t('khata.method'), cell: (r) => e('payment_method', r.method) },
@@ -154,7 +214,7 @@ function Invoices() {
           {(enums.data?.invoice_states ?? []).map((s) => <option key={s} value={s}>{e('invoice_state', s)}</option>)}
         </Select>
       </div>
-      <PagedTable path="/api/v1/invoices" query={{ state }} rowKey={(r) => r.id} cols={[
+      <PagedList icon={FileText} title={t('khata.empty.invoices')} hint={t('khata.empty.invoicesHint')} path="/api/v1/invoices" query={{ state }} rowKey={(r) => r.id} cols={[
         { head: '#', cell: (r) => r.number },
         { head: t('b.farmer'), cell: (r) => r.farmer.name },
         { head: t('b.date'), cell: (r) => fmt.date(r.issued_at) },
@@ -181,7 +241,7 @@ function Ledger() {
   const { t, e } = useI18n();
   const fmt = useFmt();
   return (
-    <PagedTable path="/api/v1/ledger" rowKey={(r) => r.id} cols={[
+    <PagedList icon={BookOpen} title={t('khata.empty.ledger')} hint={t('khata.empty.ledgerHint')} path="/api/v1/ledger" rowKey={(r) => r.id} cols={[
       { head: t('b.date'), cell: (r) => fmt.dateTime(r.created_at) },
       { head: t('khata.account'), cell: (r) => e('ledger_account', r.account) },
       { head: t('b.amount'), cell: (r) => fmt.money(r.amount_paise), className: 'text-right' },
@@ -195,7 +255,7 @@ function Reminders() {
   const { t, e } = useI18n();
   const fmt = useFmt();
   return (
-    <PagedTable path="/api/v1/reminders" rowKey={(r) => r.id} cols={[
+    <PagedList icon={Bell} title={t('khata.empty.reminders')} hint={t('khata.empty.remindersHint')} path="/api/v1/reminders" rowKey={(r) => r.id} cols={[
       { head: t('b.date'), cell: (r) => fmt.dateTime(r.created_at) },
       { head: t('b.farmer'), cell: (r) => r.farmer.name },
       { head: t('khata.template'), cell: (r) => e('template_key', r.template) },

@@ -71,21 +71,23 @@ export function InboxScreen() {
   ];
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start min-h-[680px]">
-      <section className="xl:col-span-3 bg-white border border-[#E2E7E1] rounded-xl p-4 flex flex-col">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+      <section className="xl:col-span-3 bg-white border border-[#E2E7E1] rounded-xl p-4 flex flex-col xl:sticky xl:top-[68px] xl:max-h-[calc(100vh-92px)] min-h-0">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[16px] font-semibold text-[#141E19]">{t('inbox.title')}</h2>
+          <div className="flex items-center gap-1">
           <Button size="sm" variant="ghost" onClick={() => setSimOpen(true)} title={t('inbox.simulateMissed')}>
             <PhoneMissed className="w-3.5 h-3.5" />
           </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-3 mt-3 border-b border-[#E2E7E1] text-[12px] overflow-x-auto scrollbar-thin">
+        <div className="flex flex-col gap-0.5 mt-3 pb-3 border-b border-[#E2E7E1] text-[13px]">
           {tabs.map(([k, lbl]) => (
             <button
               key={k}
               type="button"
               onClick={() => setTab(k)}
-              className={`pb-2 whitespace-nowrap shrink-0 font-medium border-b-2 cursor-pointer ${tab === k ? 'border-[#163F2E] text-[#163F2E]' : 'border-transparent text-[#718077] hover:text-[#141E19]'}`}
+              className={`text-left px-3 py-1.5 rounded-md font-medium border-l-2 cursor-pointer transition-colors ${tab === k ? 'border-[#163F2E] bg-[#F0F7F2] text-[#163F2E]' : 'border-transparent text-[#718077] hover:bg-[#FAFBF9] hover:text-[#141E19]'}`}
             >
               {lbl}
             </button>
@@ -94,7 +96,7 @@ export function InboxScreen() {
 
         {tab === 'callbacks' ? (
           <QueryState q={callbacks}>
-            <div className="space-y-2.5 mt-3">
+            <div className="space-y-2.5 mt-3 flex-1 min-h-0 overflow-y-auto -mx-1 px-1">
               {(callbacks.data?.items ?? []).map((c) => (
                 <ListButton
                   key={c.id}
@@ -112,7 +114,7 @@ export function InboxScreen() {
         ) : (
           <QueryState q={list}>
             <div className="text-[11.5px] text-[#718077] mt-3 mb-2">{t('inbox.order')}</div>
-            <div className="space-y-2.5 flex-1" data-testid="inbox-list">
+            <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto -mx-1 px-1 pb-1" data-testid="inbox-list">
               {items.map((it) => (
                 <ListButton
                   key={`${it.kind}-${it.id}`}
@@ -122,6 +124,7 @@ export function InboxScreen() {
                   title={[it.farmer_name ?? it.phone, it.village_name].filter(Boolean).join(' · ')}
                   line2={[it.ref, e('source', it.source), it.kind === 'request' ? e('request_state', it.state) : null].filter(Boolean).join(' · ')}
                   line3={[fmt.age(it.age_seconds), it.service_code ? <ServiceName key="s" code={it.service_code} /> : null]}
+                  chatPhone={it.phone}
                   badges={
                     <>
                       {it.urgent && <StatusTag label={t('inbox.tab.urgent')} tone="red" />}
@@ -153,12 +156,18 @@ export function InboxScreen() {
   );
 }
 
-function ListButton({ active, onClick, icon, title, line2, line3, badges }: {
+function ListButton({ active, onClick, icon, title, line2, line3, badges, chatPhone }: {
+  chatPhone?: string | null;
   active: boolean; onClick: () => void; icon: { icon: React.ComponentType<{ className?: string }>; cls: string };
   title: React.ReactNode; line2: React.ReactNode; line3: React.ReactNode; badges?: React.ReactNode;
 }) {
   const Icon = icon.icon;
   return (
+    <div className="relative">
+    {chatPhone && (
+      <a href={`/chats?phone=${encodeURIComponent(chatPhone)}`} title="WhatsApp"
+        className="absolute top-2.5 right-2.5 z-10 p-1.5 rounded-md text-[#166534] hover:bg-[#DCFCE7]"><MessageSquare className="w-4 h-4" /></a>
+    )}
     <button
       type="button"
       onClick={onClick}
@@ -167,13 +176,15 @@ function ListButton({ active, onClick, icon, title, line2, line3, badges }: {
       <div className="flex items-start gap-2.5">
         <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${icon.cls}`}><Icon className="w-4 h-4" /></span>
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold text-[#141E19] truncate">{title}</div>
+          <div className="text-[13px] font-semibold text-[#141E19] truncate pr-7">{title}</div>
           <div className="text-[11.5px] text-[#4E5D55] mt-0.5 truncate">{line2}</div>
           <div className="text-[11.5px] text-[#718077] mt-0.5 truncate flex gap-1">{Array.isArray(line3) ? line3.filter(Boolean).map((x, i) => <span key={i}>{i > 0 && '· '}{x}</span>) : line3}</div>
           {badges && <div className="flex flex-wrap gap-1 mt-1.5">{badges}</div>}
+
         </div>
       </div>
     </button>
+    </div>
   );
 }
 
@@ -181,10 +192,10 @@ function RequestPanels({ id }: { id: string }) {
   const req = useApi('/api/v1/requests/{request_id}', { path: { request_id: id } });
   return (
     <>
-      <section className="xl:col-span-5 bg-white border border-[#E2E7E1] rounded-xl p-5 flex flex-col gap-4">
+      <section className="xl:col-span-5 min-w-0 bg-white border border-[#E2E7E1] rounded-xl p-5 flex flex-col gap-4">
         <QueryState q={req}>{req.data && <RequestDetail r={req.data} />}</QueryState>
       </section>
-      <div className="xl:col-span-4">{req.data && <SlotPicker request={req.data} onDone={() => req.refetch()} />}</div>
+      <div className="xl:col-span-4 min-w-0 xl:sticky xl:top-[68px]">{req.data && <SlotPicker request={req.data} onDone={() => req.refetch()} />}</div>
     </>
   );
 }
@@ -211,16 +222,6 @@ function RequestDetail({ r }: { r: S<'RequestOut'> }) {
   const field = r.suggested_fields.find((f) => f.id === r.field_id);
   const open = r.state === 'needs_review' || r.state === 'ready' || r.state === 'clarification_requested';
 
-  const row = (label: string, value: React.ReactNode, sub?: React.ReactNode, c?: number) => (
-    <div className="py-2 grid grid-cols-3 gap-2">
-      <dt className="text-[#718077]">{label}</dt>
-      <dd className="col-span-2">
-        <div className="font-semibold text-[#141E19]">{value || '—'}<Conf v={c} /></div>
-        {sub && <div className="text-[11.5px] text-[#718077]">{sub}</div>}
-      </dd>
-    </div>
-  );
-
   return (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -245,23 +246,21 @@ function RequestDetail({ r }: { r: S<'RequestOut'> }) {
       {editing ? (
         <EditForm r={r} onClose={() => setEditing(false)} />
       ) : (
-        <div className="border border-[#E2E7E1] rounded-xl p-4 space-y-3 flex-1">
-          <h3 className="text-[14px] font-semibold text-[#141E19]">{t('inbox.extraction')}</h3>
-          <dl className="divide-y divide-[#EEF2ED] text-[13px]">
-            {row(t('inbox.field.farmer'), r.farmer?.name, [r.farmer?.phone ?? r.phone, pick(r.farmer?.village?.name, r.farmer?.village?.name_hi)].filter(Boolean).join(' · '))}
-            {row(t('inbox.field.village'), pick(r.village?.name, r.village?.name_hi), null, conf.village)}
-            {row(t('inbox.field.field'), field?.label, field ? `${fmt.num(field.raw_area)} ${e('land_unit', field.raw_unit)} → ${fmt.acres(field.acres)}` : null)}
-            {row(t('inbox.field.service'), <ServiceName code={r.service_code} />, null, conf.service)}
-            {row(t('inbox.field.crop'), r.crop, null, conf.crop)}
-            {row(
-              t('inbox.field.area'),
-              r.area_value ? `${fmt.num(r.area_value)} ${e('land_unit', r.area_unit)}` : null,
-              r.acres ? `${fmt.acres(r.acres)}${r.land_factor ? ` · ${t('inbox.field.factor', { v: r.land_factor })}` : ''}` : null,
-              conf.area_value,
-            )}
-            {row(t('inbox.field.preferred'), r.preferred_from ? `${fmt.date(r.preferred_from)}${r.preferred_to && r.preferred_to !== r.preferred_from ? ` – ${fmt.date(r.preferred_to)}` : ''}` : null, null, conf.preferred_date)}
-            {r.notes && row(t('inbox.field.notes'), r.notes)}
-          </dl>
+        <div className="border border-[#E2E7E1] rounded-xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+            <span className="text-[#718077]">{t('inbox.from')}: <b className="text-[#141E19]">{r.farmer?.name ?? r.phone}</b>
+              {[r.farmer?.phone ?? r.phone, pick(r.village?.name ?? r.farmer?.village?.name, r.village?.name_hi ?? r.farmer?.village?.name_hi)].filter(Boolean).map((x) => ` · ${x}`)}</span>
+            <a href={`/chats?phone=${encodeURIComponent(r.farmer?.phone ?? r.phone ?? "")}`} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D6E9DC] text-[#166534] font-medium hover:bg-[#F0F7F2]"><MessageSquare className="w-3.5 h-3.5" />{t('chats.open')}</a>
+          </div>
+          <div className="bg-[#F0F7F2] border border-[#D6E9DC] rounded-lg px-3.5 py-3">
+            <div className="text-[11px] text-[#4E5D55] mb-1">{t('inbox.notes')}</div>
+            <div className="text-[14px] text-[#141E19] leading-relaxed">{r.notes || '—'}</div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+            <span><span className="text-[#718077]">{t('inbox.product')}: </span><b><ServiceName code={r.service_code} /></b><Conf v={conf.service} /></span>
+            {r.preferred_from && <span><span className="text-[#718077]">{t('inbox.field.preferred')}: </span><b>{fmt.date(r.preferred_from)}{r.preferred_to && r.preferred_to !== r.preferred_from ? ` – ${fmt.date(r.preferred_to)}` : ''}</b></span>}
+            {r.acres && <span><span className="text-[#718077]">{t('inbox.field.area')}: </span><b>{r.area_value ? `${fmt.num(r.area_value)} ${e('land_unit', r.area_unit)} · ` : field ? `${field.label} · ` : ''}{fmt.acres(r.acres)}</b></span>}
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {r.missing_fields.length > 0 && <StatusTag tone="amber" label={`${t('inbox.missing')}: ${r.missing_fields.map((f) => e('field', f)).join(', ')}`} />}
             {r.duplicate_of_id && <StatusTag tone="amber" label={t('inbox.duplicate')} />}
@@ -438,7 +437,10 @@ function CallbackPanel({ cb }: { cb: S<'CallbackOut'> | undefined }) {
   if (!cb) return <section className="xl:col-span-9 bg-white border border-[#E2E7E1] rounded-xl p-10 text-center text-[13px] text-[#718077]">{t('common.loading')}</section>;
   return (
     <section className="xl:col-span-9 bg-white border border-[#E2E7E1] rounded-xl p-5 space-y-4 max-w-2xl">
-      <h2 className="text-[17px] font-semibold text-[#141E19]">{e('callback_reason', cb.reason)} · {cb.farmer?.name ?? cb.phone}</h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-[17px] font-semibold text-[#141E19]">{e('callback_reason', cb.reason)} · {cb.farmer?.name ?? cb.phone}</h2>
+        <a href={`/chats?phone=${encodeURIComponent(cb.phone)}`} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D6E9DC] text-[12.5px] font-medium text-[#166534] hover:bg-[#F0F7F2]"><MessageSquare className="w-3.5 h-3.5" />{t('chats.open')}</a>
+      </div>
       <dl className="grid grid-cols-3 gap-2 text-[13px]">
         <dt className="text-[#718077]">{t('inbox.phone')}</dt><dd className="col-span-2 font-mono"><a href={`tel:${cb.phone}`} className="text-[#163F2E] underline">{cb.phone}</a></dd>
         {cb.farmer?.village && (<><dt className="text-[#718077]">{t('inbox.field.village')}</dt><dd className="col-span-2">{pick(cb.farmer.village.name, cb.farmer.village.name_hi)}</dd></>)}

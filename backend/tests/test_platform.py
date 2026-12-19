@@ -117,3 +117,10 @@ async def test_auth_flow_and_me(owner_db, client):
     ref = await client.post("/api/v1/auth/refresh", json={"refresh_token": tok["refresh_token"]})
     assert ref.status_code == 200
     assert (await client.get("/api/v1/me")).status_code == 401
+
+
+async def test_legal_pages_are_public(client):
+    for slug in ("privacy", "terms", "data-deletion"):
+        r = await client.get(f"/legal/{slug}")
+        assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert "legal" not in str((await client.get("/openapi.json")).json()["paths"])

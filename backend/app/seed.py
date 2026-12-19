@@ -93,6 +93,13 @@ async def seed(db, scenario: str | None) -> dict:
     rnd = random.Random(42)
     await wipe(db)
     await seed_reference(db)
+    if scenario == "empty":
+        # No demo data: only services, tariffs, land units, and one owner login to sign in with.
+        await cfg.put(db, "surge", {"enabled": False, "trigger_note": None, "toggled_at": None, "toggled_by": None})
+        db.add(StaffUser(name="Owner", phone="+919000000001", email="owner@dharti.local", role=Role.owner,
+                         password_hash=hash_secret("owner123")))
+        await db.flush()
+        return {"villages": 0, "farmers": 0, "fields": 0, "invoices": 0, "upcoming": 0, "drills": 0}
     await cfg.put(db, "surge", {"enabled": False, "trigger_note": "100 mm rain advisory", "toggled_at": None, "toggled_by": None})
 
     villages = []
