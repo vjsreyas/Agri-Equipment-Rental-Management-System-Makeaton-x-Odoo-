@@ -2474,7 +2474,7 @@
         "tags": [
           "intake"
         ],
-        "summary": "Owner only: delete every WhatsApp chat, inbound event, callback and open dialogue",
+        "summary": "Owner only: delete all chats plus every farmer, request, booking, job, bill and payment",
         "operationId": "clear_chats_api_v1_chats_delete",
         "security": [
           {
