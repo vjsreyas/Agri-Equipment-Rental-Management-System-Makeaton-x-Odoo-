@@ -63,7 +63,11 @@ def _slot_opts(slots: list[dict]) -> str:
     return "\n".join(f"{i} - {s['label']}" for i, s in enumerate(slots, 1))
 
 
-async def ask_missing(db, r: Request) -> None:
+async def ack(db, r: Request) -> None:
+    await queue_message(db, r.phone, TemplateKey.ack, {"ref": r.ref}, r.farmer_id, dedupe_key=f"ack:{r.id}")
+
+
+async def ask_missing(db, r: Request) -> bool:
     'Ask the farmer once, in one message, for whatever the request still lacks. Their reply folds into the open draft.'
     from app.config import service as cfg
     from app.notify.templates import MISSING_ASK
@@ -72,7 +76,7 @@ async def ask_missing(db, r: Request) -> None:
     if said_place:  # they told us the place but it is not in our village list: staff add it, asking again would loop
         asks = [k for k in asks if k != "village_id"]
     if not asks:
-        return
+        return False
     lang = (await cfg.get_all(db)).get("farmer_language", "hi")
     items = ", ".join(f"{i}) {MISSING_ASK[lang][k]}" for i, k in enumerate(asks, 1))
     from app.ai import compose_followup
@@ -81,6 +85,7 @@ async def ask_missing(db, r: Request) -> None:
     body = await compose_followup(r.ref, r.transcript or "", [MISSING_ASK["en"][k] for k in asks], lang, fallback)
     await queue_message(db, r.phone, TemplateKey.ask_missing, {"ref": r.ref, "items": items}, r.farmer_id, body=body,
                         dedupe_key=f"ask_missing:{r.id}:{'-'.join(asks)}")
+    return True
 
 
 async def handle(db, ev: InboundEvent, transcript: str, stt_name: str) -> bool:
@@ -133,6 +138,7 @@ async def book(db, request_id: uuid.UUID, start: datetime | None = None, resourc
         await db.refresh(r)
         if e.code != ErrorCode.SLOT_CONFLICT:
             log.info("auto-book %s left for staff: %s", ref, e.message)
+            await queue_message(db, phone, TemplateKey.ack, {"ref": ref}, farmer_id, dedupe_key=f"ack:{request_id}")
             return
         slots = (e.details or {}).get("next_slots") or []
     if not slots:
@@ -142,6 +148,7 @@ async def book(db, request_id: uuid.UUID, start: datetime | None = None, resourc
         except AppError as e:
             await db.refresh(r)
             log.info("auto-waitlist %s left for staff: %s", ref, e.message)
+            await queue_message(db, phone, TemplateKey.ack, {"ref": ref}, farmer_id, dedupe_key=f"ack:{request_id}")
         return
     offer = [{"start": s["start"].isoformat(), "resource_ids": [str(x["id"]) for x in s["resources"]],
               "label": f"{fmt_ist(s['start'], '%d/%m')} {fmt_ist(s['start'], '%H:%M')}–{fmt_ist(s['end'], '%H:%M')}"} for s in slots[:3]]

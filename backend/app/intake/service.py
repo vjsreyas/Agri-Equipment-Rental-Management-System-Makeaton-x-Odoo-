@@ -381,7 +381,9 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
     await db.flush()
     await emit(db, None, "request.drafted", "request", r.id, channels=(CH.inbox,),
                data={"ref": r.ref, "source": r.source, "state": r.state}, after={"state": r.state})
-    await queue_message(db, ev.phone, TemplateKey.ack, {"ref": r.ref}, farmer.id, dedupe_key=f"ack:{r.id}")
+    from app.intake import conversation
+    if r.source not in conversation.WHATSAPP:  # WhatsApp farmers get a booking, a question or a staff-ack instead (see draft_and_book)
+        await queue_message(db, ev.phone, TemplateKey.ack, {"ref": r.ref}, farmer.id, dedupe_key=f"ack:{r.id}")
     return r
 
 
@@ -415,7 +417,8 @@ async def draft_and_book(db, ev: InboundEvent, transcript: str, stt_name: str) -
     if r.state == RequestState.ready and r.source in conversation.WHATSAPP:
         await conversation.book(db, r.id)
     elif r.state == RequestState.needs_review and r.source in conversation.WHATSAPP:
-        await conversation.ask_missing(db, r)
+        if not await conversation.ask_missing(db, r):
+            await conversation.ack(db, r)  # nothing the farmer can add: tell them staff will take it from here
     return r
 
 

@@ -102,7 +102,7 @@ async def test_at01_hindi_voice_note_becomes_request(owner_db, client, _env):
     assert {"area_value", "area_unit", "service", "preferred_date"} <= set(body["confidence"])
     assert body["media_key"] and body["media_key"] in _env and body["transcript"]
     sent = [b for _, b in FakeWhatsApp.sent]
-    assert any(body["ref"] in b and "आपका अनुरोध मिल गया" in b for b in sent) and any("कतार" in b for b in sent)
+    assert any(body["ref"] in b and "कतार" in b for b in sent)  # no fleet: booked straight into the queue, no separate "received" ack
 
 
 async def test_at02_same_webhook_twice(owner_db, client):

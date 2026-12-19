@@ -39,7 +39,7 @@ async def compose_followup(ref: str, transcript: str, missing: list[str], lang: 
         user = (f"language: {'Hindi (Devanagari)' if lang == 'hi' else 'English'}\nrequest ref: {ref}\nmissing items: {', '.join(missing)}\n"
                 f"<farmer_message>\n{transcript[:800]}\n</farmer_message>")
         text = (await ex.complete(FOLLOWUP_SYSTEM.format(lang="Hindi" if lang == "hi" else "English"), user)).strip()
-        return f"{text} ({ref})" if 5 < len(text) < 600 else fallback
+        return (text if ref in text else f"{text} ({ref})") if 5 < len(text) < 600 else fallback
     except Exception:
         return fallback
 
