@@ -93,14 +93,8 @@ async def seed(db, scenario: str | None) -> dict:
     rnd = random.Random(42)
     await wipe(db)
     await seed_reference(db)
-    if scenario == "empty":
-        # No demo data: only services, tariffs, land units, and one owner login to sign in with.
-        await cfg.put(db, "surge", {"enabled": False, "trigger_note": None, "toggled_at": None, "toggled_by": None})
-        db.add(StaffUser(name="Owner", phone="+919000000001", email="owner@dharti.local", role=Role.owner,
-                         password_hash=hash_secret("owner123")))
-        await db.flush()
-        return {"villages": 0, "farmers": 0, "fields": 0, "invoices": 0, "upcoming": 0, "drills": 0}
-    await cfg.put(db, "surge", {"enabled": False, "trigger_note": "100 mm rain advisory", "toggled_at": None, "toggled_by": None})
+    empty = scenario == "empty"  # no farmers or history, but the real fleet, villages and staff logins
+    await cfg.put(db, "surge", {"enabled": False, "trigger_note": None if empty else "100 mm rain advisory", "toggled_at": None, "toggled_by": None})
 
     villages = []
     for i, (n, hi) in enumerate(VILLAGES):
@@ -165,6 +159,11 @@ async def seed(db, scenario: str | None) -> dict:
                    paid_through=date(2026, 12, 10)))
     db.add(SubsidyClaim(resource_id=combines[1].id, scheme="SMAM 40% harvester", rate=Decimal("0.4000"), amount_paise=1080000000,
                         state=SubsidyState.submitted, submitted_on=date(2026, 9, 20), docs=[]))
+
+    if empty:
+        await db.flush()
+        return {"villages": len(villages), "farmers": 0, "fields": 0, "invoices": 0, "upcoming": 0, "drills": len(drills),
+                "tractors": len(tractors), "combines": len(combines), "straw_reapers": len(reapers), "tools": len(tools), "operators": len(ops)}
 
     group = FarmerGroup(name="Rampur sarpanch group", agreed_rate_rules={"discount_pct": 10})
     db.add(group)

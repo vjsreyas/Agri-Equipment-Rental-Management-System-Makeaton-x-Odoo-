@@ -12314,6 +12314,113 @@
           }
         }
       }
+    },
+    "/api/v1/chats/{phone}/messages": {
+      "post": {
+        "tags": [
+          "intake"
+        ],
+        "summary": "Manager sends a free-text WhatsApp message to a farmer",
+        "operationId": "chat_send_api_v1_chats__phone__messages_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "phone",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Phone"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Client-generated unique key. Retries with the same key replay the first response."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatSendIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15714,6 +15821,7 @@
               "weather_hold",
               "owner_snapshot",
               "onboard_details",
+              "staff_message",
               "slot_options",
               "invalid_choice",
               "cash_noted"
@@ -26568,6 +26676,7 @@
           "weather_hold",
           "owner_snapshot",
           "onboard_details",
+          "staff_message",
           "slot_options",
           "invalid_choice",
           "cash_noted"
@@ -28427,6 +28536,27 @@
             "amount_paise": 5000,
             "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
             "reason": "Rounding"
+          }
+        ]
+      },
+      "ChatSendIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text",
+            "description": "Free-text message from staff, sent to the farmer on WhatsApp."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ChatSendIn",
+        "examples": [
+          {
+            "text": "Namaste, aapki mashin kal subah 8 baje pahunch jayegi."
           }
         ]
       }

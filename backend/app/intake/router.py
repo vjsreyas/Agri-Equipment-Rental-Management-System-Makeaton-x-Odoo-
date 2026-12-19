@@ -23,7 +23,7 @@ from app.core.security import STAFF, require
 from app.intake import service
 from app.farmers.models import Farmer
 from app.intake.models import CallbackTask, InboundEvent, Request
-from app.intake.schemas import (AskFarmerIn, CallbackOut, ChatMessage, ChatThread, CallbackPatch, InboxItem, MergeIn, MissedCallIn, MissedCallSimIn,
+from app.intake.schemas import (AskFarmerIn, CallbackOut, ChatSendIn, ChatMessage, ChatThread, CallbackPatch, InboxItem, MergeIn, MissedCallIn, MissedCallSimIn,
                                 RejectIn, RequestCreate, RequestOut, RequestPatch, VoiceWebhookIn, WebhookAck, WhatsAppWebhookIn)
 
 router = APIRouter(tags=["intake"])
@@ -77,6 +77,20 @@ async def chat_thread(phone: str, limit: int = Query(300, le=500), db: AsyncSess
                "transcript": None, "media_url": None, "request_ref": None, "state": o.state.value} for o in outs]
     items.sort(key=lambda x: x["at"])
     return {"items": items[-limit:], "next_cursor": None}
+
+
+@router.post("/chats/{phone}/messages", response_model=OkOut, status_code=201, summary="Manager sends a free-text WhatsApp message to a farmer")
+async def chat_send(phone: str, body: ChatSendIn, db: AsyncSession = Depends(get_db), actor=Depends(STAFF_DEP)):
+    from app.core.enums import TemplateKey
+    from app.notify.service import queue_message
+    text_ = body.text.strip()
+    if not text_:
+        raise AppError(ErrorCode.VALIDATION_FAILED, "Message is empty.", {"required": ["text"]})
+    f = (await db.execute(select(Farmer).where(Farmer.phone == phone))).scalar_one_or_none()
+    await queue_message(db, phone, TemplateKey.staff_message, {"text": text_}, f and f.id, dedupe_key=f"staff:{uuid.uuid4()}")
+    await emit(db, actor, "chat.staff_message", "chat", f.id if f else uuid.uuid4(), data={"phone": phone})
+    await db.commit()
+    return {"ok": True}
 
 
 @router.post("/requests", response_model=RequestOut, status_code=201, summary="Manual entry (walk-in / phone), incl. group requests")

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { FileText, Mic, PhoneMissed, Search } from 'lucide-react';
-import { useApi } from '../../api/hooks';
+import { FileText, Mic, PhoneMissed, Search, Send } from 'lucide-react';
+import { useApi, useApiMutation } from '../../api/hooks';
+import { QueryState, useToast } from '../../components/kit';
 import { useI18n } from '../../i18n';
 import { useFmt } from '../../lib/format';
-import { QueryState } from '../../components/kit';
+
 
 export function ChatsScreen() {
   const { t } = useI18n();
@@ -16,6 +17,14 @@ export function ChatsScreen() {
   useEffect(() => { localStorage.setItem('dharti.transcripts', showText ? '1' : '0'); }, [showText]);
   const threads = useApi('/api/v1/chats', { query: { q: q || undefined, limit: 200 } }, { refetchInterval: 15_000 });
   const thread = useApi('/api/v1/chats/{phone}', { path: { phone: phone ?? '' } }, { enabled: !!phone, refetchInterval: 10_000 });
+  const toast = useToast();
+  const [draft, setDraft] = useState('');
+  const send = useApiMutation('post', '/api/v1/chats/{phone}/messages', ['/api/v1/chats']);
+  const submit = () => {
+    const text = draft.trim();
+    if (!text || !phone) return;
+    send.mutate({ path: { phone }, body: { text } }, { onSuccess: () => { setDraft(''); thread.refetch(); }, onError: toast.error });
+  };
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [thread.data?.items.length, phone]);
   const sel = threads.data?.items.find((x) => x.phone === phone);
@@ -91,6 +100,13 @@ export function ChatsScreen() {
                 <div ref={end} />
               </QueryState>
             </div>
+            <form className="p-3 border-t border-[#E2E7E1] flex items-end gap-2" onSubmit={(ev) => { ev.preventDefault(); submit(); }}>
+              <textarea value={draft} rows={1} maxLength={1000} placeholder={t('chats.type')} onChange={(ev) => setDraft(ev.target.value)}
+                onKeyDown={(ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); submit(); } }}
+                className="flex-1 resize-none max-h-32 px-3 py-2 rounded-lg border border-[#E2E7E1] text-[13.5px] outline-none focus:border-[#163F2E]" />
+              <button type="submit" disabled={!draft.trim() || send.isPending}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#163F2E] text-white text-[13px] font-medium disabled:opacity-50"><Send className="w-3.5 h-3.5" />{t('chats.send')}</button>
+            </form>
           </>
         )}
       </section>

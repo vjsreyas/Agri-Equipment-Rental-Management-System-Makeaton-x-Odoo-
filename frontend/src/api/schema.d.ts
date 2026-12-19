@@ -1822,6 +1822,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chats/{phone}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manager sends a free-text WhatsApp message to a farmer */
+        post: operations["chat_send_api_v1_chats__phone__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3900,6 +3917,7 @@ export interface components {
          *         "weather_hold",
          *         "owner_snapshot",
          *         "onboard_details",
+         *         "staff_message",
          *         "slot_options",
          *         "invalid_choice",
          *         "cash_noted"
@@ -10856,7 +10874,7 @@ export interface components {
          * TemplateKey
          * @enum {string}
          */
-        TemplateKey: "ack" | "missed_call" | "clarify" | "confirmed" | "waitlisted" | "queue_position" | "operator_on_way" | "completed_bill" | "rescheduled" | "cancelled" | "otp" | "payment_received" | "due_reminder" | "delay_notice" | "straw_reaper_offer" | "tool_due_reminder" | "tool_overdue" | "weather_hold" | "owner_snapshot" | "onboard_details" | "slot_options" | "invalid_choice" | "cash_noted";
+        TemplateKey: "ack" | "missed_call" | "clarify" | "confirmed" | "waitlisted" | "queue_position" | "operator_on_way" | "completed_bill" | "rescheduled" | "cancelled" | "otp" | "payment_received" | "due_reminder" | "delay_notice" | "straw_reaper_offer" | "tool_due_reminder" | "tool_overdue" | "weather_hold" | "owner_snapshot" | "onboard_details" | "staff_message" | "slot_options" | "invalid_choice" | "cash_noted";
         /**
          * TemplateOut
          * @example {
@@ -12103,6 +12121,19 @@ export interface components {
              * @description Reason.
              */
             reason: string;
+        };
+        /**
+         * ChatSendIn
+         * @example {
+         *       "text": "Namaste, aapki mashin kal subah 8 baje pahunch jayegi."
+         *     }
+         */
+        ChatSendIn: {
+            /**
+             * Text
+             * @description Free-text message from staff, sent to the farmer on WhatsApp.
+             */
+            text: string;
         };
     };
     responses: never;
@@ -20551,6 +20582,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    chat_send_api_v1_chats__phone__messages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key. Retries with the same key replay the first response. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                phone: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatSendIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Missing/invalid token */

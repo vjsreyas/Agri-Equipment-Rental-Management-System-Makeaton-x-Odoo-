@@ -142,6 +142,11 @@ class AskFarmerIn(Schema):
     field: str = F("Which field to ask about; selects a fixed Hindi question.")
 
 
+class ChatSendIn(Schema):
+    model_config = ex({"text": "Namaste, aapki mashin kal subah 8 baje pahunch jayegi."})
+    text: str = F("Free-text message from staff, sent to the farmer on WhatsApp.", min_length=1, max_length=1000)
+
+
 class CallbackOut(Schema):
     model_config = ex({"id": ID_GENERIC, "event_id": ID_EVENT, "request_id": None, "farmer": example_of(FarmerRef),
                        "phone": "+919826012345", "reason": "missed_call", "due_at": TS, "done_at": None, "done_by": None,
