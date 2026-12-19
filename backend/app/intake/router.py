@@ -79,6 +79,25 @@ async def chat_thread(phone: str, limit: int = Query(300, le=500), db: AsyncSess
     return {"items": items[-limit:], "next_cursor": None}
 
 
+@router.delete("/chats", response_model=OkOut, summary="Owner only: delete every WhatsApp chat, inbound event, callback and open dialogue")
+async def clear_chats(db: AsyncSession = Depends(get_db), actor=Depends(require())):
+    from sqlalchemy import text
+    from app.core import storage
+    keys = (await db.execute(text("SELECT media_key FROM inbound_event WHERE media_key IS NOT NULL"))).scalars().all()
+    # Requests are business records and stay, but lose their link to the deleted chat.
+    await db.execute(text("UPDATE request SET event_id = NULL, transcript = NULL, media_key = NULL"))
+    for t in ("callback_task", "wa_conversation", "outbox_message", "inbound_event"):
+        await db.execute(text(f"DELETE FROM {t}"))
+    await emit(db, actor, "chat.cleared", "chat", None, channels=(CH.inbox,), data={"media_files": len(keys)})
+    await db.commit()
+    for k in keys:
+        try:
+            await storage.remove(k)
+        except Exception:
+            pass
+    return {"ok": True}
+
+
 @router.post("/chats/{phone}/messages", response_model=OkOut, status_code=201, summary="Manager sends a free-text WhatsApp message to a farmer")
 async def chat_send(phone: str, body: ChatSendIn, db: AsyncSession = Depends(get_db), actor=Depends(STAFF_DEP)):
     from app.core.enums import TemplateKey

@@ -410,7 +410,8 @@ export interface paths {
         get: operations["chats_api_v1_chats_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Owner only: delete every WhatsApp chat, inbound event, callback and open dialogue */
+        delete: operations["clear_chats_api_v1_chats_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -13924,6 +13925,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatThreadPage"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    clear_chats_api_v1_chats_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key. Retries with the same key replay the first response. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Missing/invalid token */

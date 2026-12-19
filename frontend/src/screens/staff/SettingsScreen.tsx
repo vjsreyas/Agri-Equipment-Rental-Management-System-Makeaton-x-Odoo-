@@ -80,10 +80,32 @@ function General() {
             <Toggle label={t('settings.f.downtime_default_billable')} on={(draft.downtime_default_billable ?? String(s.downtime_default_billable)) === 'true'} onChange={() => set('downtime_default_billable', String(!((draft.downtime_default_billable ?? String(s.downtime_default_billable)) === 'true')))} />
             {t('settings.f.downtime_default_billable')}
           </div>
+          <ClearChats />
           <div className="sticky bottom-0 bg-white/90 backdrop-blur py-3 border-t border-[#E5E7EB]"><Button variant="primary" disabled={!Object.keys(draft).length || m.isPending} onClick={save}>{t('b.save')}</Button></div>
         </div>
       )}
     </QueryState>
+  );
+}
+
+function ClearChats() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const m = useApiMutation('delete', '/api/v1/chats', ['/api/v1/chats', '/api/v1/inbox', '/api/v1/callbacks', '/api/v1/requests']);
+  return (
+    <fieldset className="border border-[#FCA5A5] rounded-lg p-4">
+      <legend className="px-1 text-[12px] font-semibold uppercase tracking-wide text-[#B91C1C]">{t('chats.clear')}</legend>
+      <p className="text-[13px] text-[#4B5563] mb-3">{t('chats.clear.help')}</p>
+      <Button variant="danger" onClick={() => setOpen(true)}>{t('chats.clear')}</Button>
+      <Modal open={open} title={t('chats.clear')} onClose={() => setOpen(false)}>
+        <p className="text-[13.5px] mb-4">{t('chats.clear.confirm')}</p>
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+          <Button variant="danger" disabled={m.isPending} onClick={() => m.mutate({}, { onError: toast.error, onSuccess: () => { toast.push(t('chats.clear.done'), 'success'); setOpen(false); } })}>{t('chats.clear')}</Button>
+        </div>
+      </Modal>
+    </fieldset>
   );
 }
 

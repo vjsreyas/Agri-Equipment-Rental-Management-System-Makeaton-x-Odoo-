@@ -13,7 +13,7 @@ export function useApi<P extends PathsFor<'get'>>(
   });
 }
 
-type WriteMethod = 'post' | 'put' | 'patch';
+type WriteMethod = 'post' | 'put' | 'patch' | 'delete';
 
 export function useApiMutation<M extends WriteMethod, P extends PathsFor<M>>(
   method: M,
