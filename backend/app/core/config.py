@@ -24,7 +24,18 @@ class Settings(BaseSettings):
     minio_bucket: str = "dharti-media"
     minio_secure: bool = False
 
-    ai_mode: str = "fake"
+    ai_mode: str = "fake"  # fake | live
+    stt_provider: str = "sarvam"  # sarvam | whisper | gemini
+    llm_provider: str = "anthropic"  # anthropic | openai
+    llm_model: str = ""  # blank = provider default
+    sarvam_api_key: str = ""
+    openai_api_key: str = ""
+    anthropic_api_key: str = ""
+    gemini_api_key: str = ""
+    whatsapp_access_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_graph_url: str = "https://graph.facebook.com/v21.0"
+    confidence_threshold: float = 0.75
     whatsapp_verify_token: str = "dharti-verify"
     whatsapp_app_secret: str = ""
     telephony_webhook_secret: str = "dharti-telephony"

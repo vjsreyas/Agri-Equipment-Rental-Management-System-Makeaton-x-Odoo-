@@ -1,16 +1,25 @@
 import uuid
+from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 
+from app import ai
+from app.ai.base import Catalogue, Extraction, parse_extraction
 from app.audit.service import emit
-from app.core.enums import InboundSource, InboundStatus, RequestState, SseChannel as CH, TemplateKey
-from app.core.errors import not_found
-from app.core.timeutil import utcnow
+from app.core.config import settings
+from app.core.enums import (CallbackReason, InboundSource, InboundStatus, LandUnit, RequestState, ServiceCode, SseChannel as CH,
+                            TemplateKey)
+from app.core.errors import AppError, not_found
+from app.core.jobqueue import enqueue
+from app.core.timeutil import ist_today, utcnow
 from app.farmers import service as farmers
 from app.farmers.models import Farmer, Field, Village
-from app.intake.models import InboundEvent, Request
+from app.intake.models import CallbackTask, InboundEvent, Request
 from app.notify.service import queue_message
 
+CONF_THRESHOLD = settings.confidence_threshold
 REQUIRED = ("farmer_id", "service_code", "village_id", "acres", "preferred_from")
 
 
@@ -93,16 +102,415 @@ async def request_out(db, r: Request) -> dict:
                   for f in fields]
     booking_id = (await db.execute(select(Booking.id).where(Booking.request_id == r.id))).scalar_one_or_none()
     children = (await db.execute(select(Request.id).where(Request.parent_request_id == r.id))).scalars().all()
-    thr = 0.75
+    ev = r.event_id and await db.get(InboundEvent, r.event_id)
+    thr = CONF_THRESHOLD
     return {"id": r.id, "ref": r.ref, "event_id": r.event_id, "source": r.source, "state": r.state, "received_at": r.received_at,
             "phone": r.phone, "farmer": farmer and {"id": farmer.id, "name": farmer.name, "phone": farmer.phone, "village": vref(farmer.village_id)},
             "field_id": r.field_id, "suggested_fields": fields, "parent_request_id": r.parent_request_id, "child_count": len(children),
             "group_id": r.group_id, "service_code": r.service_code, "village": vref(r.village_id), "crop": r.crop,
             "area_value": r.area_value, "area_unit": r.area_unit, "land_factor": r.land_factor, "acres": r.acres,
             "preferred_from": r.preferred_from, "preferred_to": r.preferred_to, "group_size": r.group_size, "notes": r.notes,
-            "transcript": r.transcript, "media_key": None, "confidence": r.confidence or {}, "missing_fields": r.missing_fields or [],
-            "needs_review": bool(r.missing_fields) or any(v < thr for v in (r.confidence or {}).values()),
+            "transcript": r.transcript, "media_key": ev.media_key if ev else None, "confidence": r.confidence or {}, "missing_fields": r.missing_fields or [],
+            "needs_review": bool(r.missing_fields) or bool((r.extracted or {}).get("invalid")) or any(v < thr for v in (r.confidence or {}).values()),
             "duplicate_of_id": r.duplicate_of_id, "booking_id": booking_id, "callback_task_id": None, "reject_reason": r.reject_reason}
 
 
-__all__ = ["create_manual", "request_out", "InboundSource"]
+
+
+# ---------------------------------------------------------------- inbound events (webhook side: store + enqueue only)
+def norm_phone(p: str) -> str:
+    digits = "".join(c for c in p if c.isdigit())
+    return "+" + digits
+
+
+async def store_event(db, source: InboundSource, provider_msg_id: str, phone: str | None, payload: dict,
+                      received_at: datetime, status: InboundStatus = InboundStatus.received) -> tuple[uuid.UUID, bool]:
+    """Insert once per (source, provider_msg_id). Returns (event_id, created). Retried webhooks return created=False."""
+    row = (await db.execute(insert(InboundEvent).values(
+        source=source, provider_msg_id=provider_msg_id, phone=phone, payload=payload, received_at=received_at, status=status,
+    ).on_conflict_do_nothing(index_elements=["source", "provider_msg_id"]).returning(InboundEvent.id))).scalar_one_or_none()
+    if row:
+        return row, True
+    eid = (await db.execute(select(InboundEvent.id).where(InboundEvent.source == source,
+                                                          InboundEvent.provider_msg_id == provider_msg_id))).scalar_one()
+    return eid, False
+
+
+async def ingest_whatsapp(db, envelope: dict) -> tuple[str, uuid.UUID | None]:
+    """Store every message in the envelope and enqueue process_inbound. Returns ('accepted'|'duplicate', last event id)."""
+    status, last = "duplicate", None
+    for entry in envelope.get("entry", []):
+        for change in entry.get("changes", []):
+            for m in (change.get("value") or {}).get("messages", []) or []:
+                kind = m.get("type")
+                if kind in ("audio", "voice"):
+                    source = InboundSource.whatsapp_voice
+                elif kind == "text":
+                    source = InboundSource.whatsapp_text
+                else:
+                    source = None  # image, location, ...: stored, shown as Unhandled, no processing
+                try:
+                    at = datetime.fromtimestamp(int(m["timestamp"]), tz=utcnow().tzinfo)
+                except (KeyError, ValueError, TypeError):
+                    at = utcnow()
+                eid, created = await store_event(
+                    db, source or InboundSource.whatsapp_text, m["id"], norm_phone(m.get("from", "")), m, min(at, utcnow()),
+                    InboundStatus.received if source else InboundStatus.unhandled)
+                last = eid
+                if created:
+                    status = "accepted"
+                    await emit(db, None, "event.received", "inbound_event", eid, channels=(CH.inbox,), audit=False,
+                               data={"source": (source or InboundSource.whatsapp_text).value, "phone": norm_phone(m.get("from", ""))})
+                    if source:
+                        await enqueue(db, "process_inbound", {"event_id": str(eid)}, dedupe_key=f"process_inbound:{eid}")
+    return status, last
+
+
+async def ingest_missed_call(db, provider_call_id: str, phone: str, called_at: datetime | None,
+                             raw: dict | None = None) -> tuple[str, uuid.UUID]:
+    eid, created = await store_event(db, InboundSource.missed_call, provider_call_id, norm_phone(phone),
+                                     raw or {"provider_call_id": provider_call_id, "phone": phone},
+                                     min(called_at or utcnow(), utcnow()))
+    if created:
+        await emit(db, None, "event.received", "inbound_event", eid, channels=(CH.inbox,), audit=False,
+                   data={"source": "missed_call", "phone": norm_phone(phone)})
+        await enqueue(db, "process_inbound", {"event_id": str(eid)}, dedupe_key=f"process_inbound:{eid}")
+    return ("accepted" if created else "duplicate"), eid
+
+
+# ---------------------------------------------------------------- worker side: process_inbound (INT-02)
+async def farmer_by_phone(db, phone: str) -> Farmer | None:
+    return (await db.execute(select(Farmer).where(Farmer.phone == phone))).scalar_one_or_none()
+
+
+async def _callback(db, ev: InboundEvent, reason: CallbackReason, farmer: Farmer | None, request_id=None, due_in=timedelta(hours=1)):
+    cb = CallbackTask(event_id=ev.id, request_id=request_id, farmer_id=farmer and farmer.id, phone=ev.phone or "",
+                      reason=reason, due_at=utcnow() + due_in)
+    db.add(cb)
+    await db.flush()
+    await emit(db, None, "callback.created", "callback_task", cb.id, channels=(CH.inbox,), data={"reason": reason.value, "phone": ev.phone})
+
+
+async def process_missed_call(db, ev: InboundEvent) -> None:
+    farmer = await farmer_by_phone(db, ev.phone)
+    await _callback(db, ev, CallbackReason.missed_call, farmer)
+    await queue_message(db, ev.phone, TemplateKey.missed_call, {}, farmer and farmer.id, dedupe_key=f"missed_call:{ev.id}")
+    ev.status = InboundStatus.linked
+
+
+async def _transcript_of(db, ev: InboundEvent) -> tuple[str, str]:
+    """Returns (transcript, stt name). Voice: download -> MinIO -> (ffmpeg in live mode) -> STT."""
+    if ev.source == InboundSource.whatsapp_text:
+        return ((ev.payload.get("text") or {}).get("body") or "").strip(), "text"
+    from app.core import storage
+    from app.media import ogg_to_wav
+    media_id = (ev.payload.get("audio") or ev.payload.get("voice") or {}).get("id")
+    if not media_id:
+        return "", "none"
+    data, mime = await ai.get_whatsapp().download_media(media_id)
+    d = utcnow()
+    ev.media_key = f"voice_note/{d:%Y/%m/%d}/{ev.id}.ogg"
+    await storage.put_bytes(ev.media_key, data, mime)
+    if settings.ai_mode == "live":
+        data, mime = await ogg_to_wav(data), "audio/wav"
+    stt = ai.get_stt()
+    return (await stt.transcribe(data, mime)).strip(), stt.name
+
+
+def _num(v) -> Decimal | None:
+    try:
+        d = Decimal(str(v))
+        return d if d > 0 else None
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+
+
+async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) -> Request:
+    """Extraction -> validation -> farmer match -> request. The model only fills fields; the backend decides everything else."""
+    from app.scheduling.models import Service
+    today = ist_today()
+    villages = (await db.execute(select(Village))).scalars().all()
+    services = list((await db.execute(select(Service.code).where(Service.active))).scalars())
+    cat = Catalogue(today=today, services=[str(c) for c in services], units=[u.value for u in LandUnit],
+                    villages=sorted({v.name for v in villages}))
+    ex = parse_extraction(await ai.get_extractor().extract_raw(transcript, cat))
+    invalid: list[str] = [] if ex else ["llm_output"]
+    ex = ex or Extraction()
+    conf: dict[str, float] = {}
+
+    def score(key, f):
+        if f.value is not None:
+            conf[key] = f.confidence
+
+    service_code = None
+    if ex.service.value is not None:
+        score("service", ex.service)
+        if str(ex.service.value) in {str(c) for c in services}:
+            service_code = ServiceCode(str(ex.service.value))
+        else:
+            invalid.append("service_code")  # unknown service: never guessed
+    unit = None
+    if ex.area_unit.value is not None:
+        score("area_unit", ex.area_unit)
+        try:
+            unit = LandUnit(str(ex.area_unit.value).lower())
+        except ValueError:
+            invalid.append("area_unit")
+    area = None
+    if ex.area_value.value is not None:
+        score("area_value", ex.area_value)
+        area = _num(ex.area_value.value)
+        if area is None:
+            invalid.append("area_value")
+    pref = None
+    if ex.preferred_from.value is not None:
+        score("preferred_date", ex.preferred_from)
+        try:
+            pref = datetime.fromisoformat(str(ex.preferred_from.value)).date()
+            if pref < today:
+                invalid.append("preferred_from")
+                pref = None
+        except ValueError:
+            invalid.append("preferred_from")
+    pref_to = None
+    if pref and ex.preferred_to.value is not None:
+        try:
+            pref_to = max(pref, datetime.fromisoformat(str(ex.preferred_to.value)).date())
+        except ValueError:
+            pass
+    village = None
+    if ex.village.value is not None:
+        score("village", ex.village)
+        want = str(ex.village.value).strip().lower()
+        village = next((v for v in villages if v.name.lower() == want or (v.name_hi or "").strip() == str(ex.village.value).strip()), None)
+        if not village:
+            invalid.append("village_id")
+    group_size = None
+    if ex.group_size.value is not None:
+        try:
+            group_size = int(float(ex.group_size.value))
+        except (ValueError, TypeError):
+            invalid.append("group_size")
+    crop = str(ex.crop.value).lower() if ex.crop.value is not None else None
+    score("crop", ex.crop)
+
+    farmer = await farmer_by_phone(db, ev.phone)  # saved fields are suggested by request_out, never applied here
+    name = str(ex.farmer_name.value) if ex.farmer_name.value else None
+    village_id = village.id if village else (farmer.village_id if farmer else None)
+    farmer = farmer or await find_or_create_farmer(db, ev.phone, name, village_id)
+    village_id = village_id or farmer.village_id
+    r = Request(event_id=ev.id, farmer_id=farmer.id, source=ev.source, phone=ev.phone, received_at=ev.received_at,
+                dedupe_key=f"event:{ev.id}", service_code=service_code, village_id=village_id, crop=crop, area_value=area,
+                area_unit=unit, preferred_from=pref, preferred_to=pref_to or pref, group_size=group_size,
+                notes=str(ex.notes.value) if ex.notes.value else None, transcript=transcript,
+                extracted={"fields": ex.model_dump(mode="json"), "invalid": invalid, "stt": stt_name}, confidence=conf)
+    if area is not None and unit is not None and village_id:
+        try:
+            await recompute_area(db, r)
+        except AppError:
+            invalid.append("area_unit")
+            r.extracted = {**r.extracted, "invalid": invalid}
+    r.missing_fields = missing(r)
+    low = any(v < CONF_THRESHOLD for v in conf.values())
+    r.state = RequestState.needs_review if (r.missing_fields or invalid or low) else RequestState.ready
+    db.add(r)
+    await db.flush()
+    await emit(db, None, "request.drafted", "request", r.id, channels=(CH.inbox,),
+               data={"ref": r.ref, "source": r.source, "state": r.state}, after={"state": r.state})
+    await queue_message(db, ev.phone, TemplateKey.ack, {"ref": r.ref}, farmer.id, dedupe_key=f"ack:{r.id}")
+    return r
+
+
+async def process_inbound(db, event_id: uuid.UUID) -> None:
+    ev = (await db.execute(select(InboundEvent).where(InboundEvent.id == event_id).with_for_update())).scalar_one_or_none()
+    if ev is None or ev.status != InboundStatus.received:
+        return  # already handled (retry or duplicate job)
+    if ev.source == InboundSource.missed_call:
+        return await process_missed_call(db, ev)
+    transcript, stt_name = await _transcript_of(db, ev)
+    if not transcript:
+        farmer = await farmer_by_phone(db, ev.phone)
+        await _callback(db, ev, CallbackReason.unclear_message, farmer)
+        ev.status = InboundStatus.linked
+        return
+    await draft_request(db, ev, transcript, stt_name)
+    ev.status = InboundStatus.linked
+
+
+async def mark_event_failed(db, event_id: uuid.UUID, error: str) -> None:
+    ev = await db.get(InboundEvent, event_id)
+    if ev and ev.status == InboundStatus.received:
+        ev.status, ev.error = InboundStatus.failed, error[:500]
+
+
+# ---------------------------------------------------------------- staff actions (INT-05)
+STAFF_CONF_KEY = {"service_code": "service", "village_id": "village", "area_value": "area_value", "area_unit": "area_unit",
+                  "preferred_from": "preferred_date", "crop": "crop"}
+
+
+async def patch_request(db, actor, r: Request, changes: dict) -> Request:
+    from app.core.enums import ErrorCode
+    from app.core.state import REQUEST, check
+    verify = changes.pop("mark_verified", None)
+    before = {k: getattr(r, k) for k in changes}
+    if "farmer_id" in changes and changes["farmer_id"] and not await db.get(Farmer, changes["farmer_id"]):
+        raise not_found("Farmer")
+    if changes.get("field_id"):
+        f = await db.get(Field, changes["field_id"])
+        if not f or f.farmer_id != (changes.get("farmer_id") or r.farmer_id):
+            raise AppError(ErrorCode.VALIDATION_FAILED, "That field does not belong to this farmer.", {"required": ["field_id"]})
+    for k, v in changes.items():
+        setattr(r, k, v)
+    if changes.get("field_id") and "area_value" not in changes:
+        r.area_value = r.area_unit = None
+    if {"area_value", "area_unit", "village_id", "field_id"} & changes.keys():
+        try:
+            await recompute_area(db, r)
+        except AppError as e:
+            raise AppError(ErrorCode.UNKNOWN_UNIT, e.message) from e
+    conf = dict(r.confidence or {})
+    for k in changes:
+        if k in STAFF_CONF_KEY:
+            conf[STAFF_CONF_KEY[k]] = 1.0  # staff-confirmed
+    ex = dict(r.extracted or {})
+    ex["invalid"] = [x for x in ex.get("invalid", []) if x not in changes]
+    r.confidence, r.extracted = conf, ex
+    r.missing_fields = missing(r)
+    if verify:
+        if r.missing_fields:
+            raise AppError(ErrorCode.VALIDATION_FAILED, "Fill the missing fields before marking verified.", {"required": r.missing_fields})
+        ex["invalid"] = []
+        r.extracted = ex
+        r.confidence = {k: 1.0 for k in conf}
+        if r.state != RequestState.ready:
+            check(REQUEST, r.state, RequestState.ready, "request")
+            r.state = RequestState.ready
+    elif r.state == RequestState.ready and r.missing_fields:
+        r.state = RequestState.needs_review
+    await db.flush()
+    await emit(db, actor, "request.verified" if verify else "request.updated", "request", r.id, channels=(CH.inbox,),
+               data={"ref": r.ref, "state": r.state}, before=before, after={k: getattr(r, k) for k in changes})
+    return r
+
+
+async def reject_request(db, actor, r: Request, reason: str) -> Request:
+    from app.core.state import REQUEST, check
+    check(REQUEST, r.state, RequestState.rejected, "request")
+    before = r.state
+    r.state, r.reject_reason = RequestState.rejected, reason
+    await emit(db, actor, "request.rejected", "request", r.id, channels=(CH.inbox,), data={"ref": r.ref},
+               before={"state": before}, after={"state": r.state}, reason=reason)
+    return r
+
+
+async def merge_request(db, actor, r: Request, into_id: uuid.UUID, note: str | None) -> Request:
+    from app.core.enums import ErrorCode
+    from app.core.state import REQUEST, check
+    target = await db.get(Request, into_id)
+    if not target:
+        raise not_found("Request")
+    if target.id == r.id or target.state in (RequestState.merged, RequestState.rejected):
+        raise AppError(ErrorCode.CONFLICT, "Pick a different, still-open request to merge into.")
+    check(REQUEST, r.state, RequestState.merged, "request")
+    before = r.state
+    r.state, r.merged_into_id, r.duplicate_of_id = RequestState.merged, target.id, target.id
+    await emit(db, actor, "request.merged", "request", r.id, channels=(CH.inbox,), data={"ref": r.ref, "into": target.ref},
+               before={"state": before}, after={"state": r.state, "merged_into_id": target.id}, reason=note)
+    return r
+
+
+async def ask_farmer(db, actor, r: Request, field: str) -> Request:
+    from app.core.enums import ErrorCode
+    from app.core.state import REQUEST, check
+    from app.notify.templates import QUESTIONS
+    if field not in QUESTIONS:
+        raise AppError(ErrorCode.VALIDATION_FAILED, "Pick one of the supported questions.", {"allowed": sorted(QUESTIONS)})
+    if r.state != RequestState.clarification_requested:
+        check(REQUEST, r.state, RequestState.clarification_requested, "request")
+    before = r.state
+    r.state = RequestState.clarification_requested
+    await queue_message(db, r.phone, TemplateKey.clarify, {"ref": r.ref, "question": QUESTIONS[field]}, r.farmer_id,
+                        dedupe_key=f"clarify:{r.id}:{field}")
+    await emit(db, actor, "request.clarification_requested", "request", r.id, channels=(CH.inbox,), data={"ref": r.ref, "field": field},
+               before={"state": before}, after={"state": r.state})
+    return r
+
+
+def _urgent(pref, received: datetime) -> bool:
+    return bool(pref and pref <= ist_today() + timedelta(days=1)) or utcnow() - received > timedelta(hours=2)
+
+
+async def inbox_page(db, *, village_id=None, service_code=None, source=None, state=None, urgent=None,
+                     cursor: str | None = None, limit: int = 50) -> tuple[list[dict], str | None]:
+    """Requests + open callbacks + unhandled events, oldest receipt first (the queue never resets)."""
+    from sqlalchemy import and_, or_
+    from app.core.pagination import decode, encode
+    now = utcnow()
+    cur = None
+    if cursor:
+        sv, iv = decode(cursor)
+        cur = (datetime.fromisoformat(sv), iv)
+
+    def after(col, idc):
+        return [] if not cur else [or_(col > cur[0], and_(col == cur[0], idc > uuid.UUID(cur[1])))]
+
+    items: list[tuple[datetime, str, dict]] = []
+    rq = select(Request).where(Request.parent_request_id.is_(None), *after(Request.received_at, Request.id))
+    if state:
+        rq = rq.where(Request.state == state)
+    else:
+        rq = rq.where(Request.state.in_([RequestState.needs_review, RequestState.ready, RequestState.clarification_requested]))
+    for col, val in ((Request.village_id, village_id), (Request.service_code, service_code), (Request.source, source)):
+        if val:
+            rq = rq.where(col == val)
+    reqs = (await db.execute(rq.order_by(Request.received_at, Request.id).limit(limit + 1))).scalars().all()
+    farmers = {f.id: f for f in (await db.execute(select(Farmer).where(Farmer.id.in_({r.farmer_id for r in reqs if r.farmer_id})))).scalars()} if reqs else {}
+    vids = {r.village_id for r in reqs if r.village_id}
+    vname = {v.id: v.name for v in (await db.execute(select(Village).where(Village.id.in_(vids)))).scalars()} if vids else {}
+    for r in reqs:
+        f = farmers.get(r.farmer_id)
+        u = _urgent(r.preferred_from, r.received_at)
+        if urgent is not None and u != urgent:
+            continue
+        items.append((r.received_at, str(r.id), {
+            "kind": "request", "id": r.id, "event_id": r.event_id, "ref": r.ref, "source": r.source, "received_at": r.received_at,
+            "age_seconds": int((now - r.received_at).total_seconds()), "farmer_name": f and f.name, "village_name": vname.get(r.village_id),
+            "phone": r.phone, "service_code": r.service_code, "preferred_from": r.preferred_from,
+            "min_confidence": min((r.confidence or {}).values(), default=None), "missing_fields": r.missing_fields or [],
+            "duplicate": r.duplicate_of_id is not None, "callback_status": None, "state": r.state, "urgent": u}))
+    if not (village_id or service_code or state):
+        ev_at = func.coalesce(InboundEvent.received_at, CallbackTask.created_at)
+        cq = (select(CallbackTask, InboundEvent).outerjoin(InboundEvent, InboundEvent.id == CallbackTask.event_id)
+              .where(CallbackTask.done_at.is_(None), *after(ev_at, CallbackTask.id)))
+        if source:
+            cq = cq.where(InboundEvent.source == source)
+        for cb, ev in (await db.execute(cq.order_by(ev_at, CallbackTask.id).limit(limit + 1))).all():
+            at = ev.received_at if ev else cb.created_at
+            u = utcnow() - at > timedelta(hours=2)
+            if urgent is not None and u != urgent:
+                continue
+            f = cb.farmer_id and await db.get(Farmer, cb.farmer_id)
+            items.append((at, str(cb.id), {
+                "kind": "callback", "id": cb.id, "event_id": cb.event_id, "ref": None, "source": ev.source if ev else InboundSource.phone_entry,
+                "received_at": at, "age_seconds": int((now - at).total_seconds()), "farmer_name": f.name if f else None, "village_name": None,
+                "phone": cb.phone, "service_code": None, "preferred_from": None, "min_confidence": None, "missing_fields": [],
+                "duplicate": False, "callback_status": "open", "state": "open", "urgent": u}))
+        uq = select(InboundEvent).where(InboundEvent.status.in_([InboundStatus.unhandled, InboundStatus.failed]),
+                                        *after(InboundEvent.received_at, InboundEvent.id))
+        if source:
+            uq = uq.where(InboundEvent.source == source)
+        for ev in (await db.execute(uq.order_by(InboundEvent.received_at, InboundEvent.id).limit(limit + 1))).scalars():
+            u = utcnow() - ev.received_at > timedelta(hours=2)
+            if urgent is not None and u != urgent:
+                continue
+            items.append((ev.received_at, str(ev.id), {
+                "kind": "unhandled", "id": ev.id, "event_id": ev.id, "ref": None, "source": ev.source, "received_at": ev.received_at,
+                "age_seconds": int((now - ev.received_at).total_seconds()), "farmer_name": None, "village_name": None, "phone": ev.phone,
+                "service_code": None, "preferred_from": None, "min_confidence": None, "missing_fields": [], "duplicate": False,
+                "callback_status": None, "state": "unhandled", "urgent": u}))
+    items.sort(key=lambda t: (t[0], t[1]))
+    nxt = None
+    if len(items) > limit:
+        items = items[:limit]
+        nxt = encode(items[-1][0].isoformat(), items[-1][1])
+    return [i[2] for i in items], nxt

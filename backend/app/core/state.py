@@ -1,6 +1,6 @@
 """Allowed state transitions (defined once). Every move must go through `check` + an audit event."""
 from app.core.enums import BookingState as B
-from app.core.enums import ErrorCode, JobState as J, SubsidyState as S
+from app.core.enums import ErrorCode, JobState as J, RequestState as R, SubsidyState as S
 from app.core.errors import AppError
 
 BOOKING: dict[B, set[B]] = {
@@ -16,6 +16,12 @@ BOOKING: dict[B, set[B]] = {
     B.invoiced: {B.closed},
     B.closed: set(),
     B.cancelled: set(),
+}
+REQUEST: dict[R, set[R]] = {
+    R.needs_review: {R.ready, R.clarification_requested, R.rejected, R.merged, R.converted},
+    R.ready: {R.needs_review, R.clarification_requested, R.rejected, R.merged, R.converted},
+    R.clarification_requested: {R.needs_review, R.ready, R.rejected, R.merged, R.converted},
+    R.converted: set(), R.rejected: set(), R.merged: set(),
 }
 # Booking states that hold reservations.
 ACTIVE_BOOKING = {B.confirmed, B.rescheduled, B.dispatched, B.in_progress}

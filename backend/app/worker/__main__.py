@@ -16,7 +16,8 @@ from app.core.db import SessionLocal
 from app.core.enums import QueueJobState
 from app.core.models import JobQueue
 from app.core.timeutil import utcnow
-from app.worker.handlers import HANDLERS
+from app.notify.sender import send_outbox
+from app.worker.handlers import HANDLERS, ON_FINAL_FAILURE
 
 log = logging.getLogger("app.worker")
 WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
@@ -45,6 +46,8 @@ async def run_one() -> bool:
                     attempts=n, last_error=str(e)[:500],
                     state=QueueJobState.failed if n >= max_attempts else QueueJobState.pending,
                     run_at=utcnow() + timedelta(seconds=2 ** n)))
+                if n >= max_attempts and kind in ON_FINAL_FAILURE:
+                    await ON_FINAL_FAILURE[kind](db2, payload, str(e))
                 await db2.commit()
     return True
 
@@ -63,7 +66,8 @@ async def loop(stop: asyncio.Event):
 async def main():
     stop = asyncio.Event()
     scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
-    # Timed jobs (send_outbox, tool_overdue_scan, dues_reminders, service_due_scan) are registered in phase 2/3.
+    scheduler.add_job(send_outbox, "interval", seconds=2, id="send_outbox", max_instances=1, coalesce=True)
+    # tool_overdue_scan, dues_reminders, service_due_scan are registered in phase 3.
     scheduler.start()
     log.info("worker %s started", WORKER_ID)
     await loop(stop)

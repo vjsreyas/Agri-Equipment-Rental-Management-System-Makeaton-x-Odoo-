@@ -19,3 +19,16 @@ def put_url(key: str, minutes: int = 15) -> str:
 
 def get_url(key: str | None, minutes: int = 15) -> str | None:
     return public_client().presigned_get_object(settings.minio_bucket, key, expires=timedelta(minutes=minutes)) if key else None
+
+
+@lru_cache
+def internal_client() -> Minio:
+    return Minio(settings.minio_endpoint, settings.minio_access_key, settings.minio_secret_key, secure=settings.minio_secure)
+
+
+async def put_bytes(key: str, data: bytes, content_type: str) -> None:
+    """Server-side upload (worker). The minio SDK is blocking, so run it in a thread."""
+    import asyncio
+    import io
+    await asyncio.to_thread(internal_client().put_object, settings.minio_bucket, key, io.BytesIO(data), len(data),
+                            content_type=content_type)

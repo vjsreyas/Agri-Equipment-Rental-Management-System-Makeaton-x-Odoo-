@@ -51,3 +51,14 @@ def inr(paise: int) -> str:
         groups.insert(0, head[-2:])
         head = head[:-2]
     return ",".join(([head] if head else []) + groups) + "," + tail
+
+
+# Fixed clarification questions for POST /requests/{id}/ask-farmer (the {question} param of the `clarify` template).
+QUESTIONS: dict[str, str] = {
+    "area_value": "आपके खेत का रकबा कितना है? (बीघा या एकड़ में बताएं)",
+    "area_unit": "रकबा बीघा में है या एकड़ में?",
+    "village": "आपका गाँव कौन सा है?",
+    "service_code": "आपको कौन सी मशीन चाहिए? (सीड ड्रिल, रोटावेटर, कंबाइन या स्ट्रॉ रीपर)",
+    "preferred_from": "आपको मशीन किस तारीख को चाहिए?",
+    "crop": "आप कौन सी फसल लगा रहे हैं?",
+}
