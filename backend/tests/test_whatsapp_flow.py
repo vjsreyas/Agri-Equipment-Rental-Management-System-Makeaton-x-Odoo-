@@ -99,3 +99,15 @@ async def test_chats_show_voice_transcript_and_replies(owner_db, client):
     voice = next(m for m in msgs if m["kind"] == "whatsapp_voice")
     assert voice["direction"] == "in" and voice["transcript"] == "kal seed drill chahiye 12 bigha" and voice["request_ref"]
     assert any(m["direction"] == "out" for m in msgs)
+
+
+async def test_incomplete_request_gets_one_followup_and_reply_completes_it(owner_db, client):
+    db = owner_db
+    v = await fx.village(db, lat=22.7533, lng=75.8937)
+    await fx.fleet(db, tractors=1, drills=1, operators=1)
+    await farmer(db, A, v)
+    await db.commit()
+    out = await say(client, A, "w1", body="seed drill chahiye")
+    assert "आगे बढ़ने" in out and "रकबा" not in "" and await count(db, "request") == 1
+    await say(client, A, "w2", body="kal 12 bigha")
+    assert await count(db, "request") == 1  # the reply folded into the same draft

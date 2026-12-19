@@ -75,7 +75,11 @@ async def ask_missing(db, r: Request) -> None:
         return
     lang = (await cfg.get_all(db)).get("farmer_language", "hi")
     items = ", ".join(f"{i}) {MISSING_ASK[lang][k]}" for i, k in enumerate(asks, 1))
-    await queue_message(db, r.phone, TemplateKey.ask_missing, {"ref": r.ref, "items": items}, r.farmer_id,
+    from app.ai import compose_followup
+    from app.notify.templates import render
+    fallback = render(TemplateKey.ask_missing, {"ref": r.ref, "items": items}, lang)
+    body = await compose_followup(r.ref, r.transcript or "", [MISSING_ASK["en"][k] for k in asks], lang, fallback)
+    await queue_message(db, r.phone, TemplateKey.ask_missing, {"ref": r.ref, "items": items}, r.farmer_id, body=body,
                         dedupe_key=f"ask_missing:{r.id}:{'-'.join(asks)}")
 
 

@@ -67,6 +67,15 @@ def _user(transcript: str, cat: Catalogue) -> str:
 
 
 class AnthropicExtractor:
+    async def complete(self, system: str, user: str) -> str:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as c:
+            r = await c.post("https://api.anthropic.com/v1/messages",
+                             headers={"x-api-key": settings.anthropic_api_key, "anthropic-version": "2023-06-01"},
+                             json={"model": settings.llm_model or "claude-haiku-4-5", "max_tokens": 400, "temperature": 0.3,
+                                   "system": system, "messages": [{"role": "user", "content": user}]})
+            r.raise_for_status()
+            return r.json()["content"][0]["text"]
+
     async def extract_raw(self, transcript: str, cat: Catalogue) -> str:
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             r = await c.post("https://api.anthropic.com/v1/messages",
@@ -78,6 +87,14 @@ class AnthropicExtractor:
 
 
 class OpenAIExtractor:
+    async def complete(self, system: str, user: str) -> str:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as c:
+            r = await c.post("https://api.openai.com/v1/chat/completions", headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+                             json={"model": settings.llm_model or "gpt-4o-mini", "temperature": 0.3,
+                                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+            r.raise_for_status()
+            return r.json()["choices"][0]["message"]["content"]
+
     async def extract_raw(self, transcript: str, cat: Catalogue) -> str:
         async with httpx.AsyncClient(timeout=TIMEOUT) as c:
             r = await c.post("https://api.openai.com/v1/chat/completions", headers={"Authorization": f"Bearer {settings.openai_api_key}"},
@@ -89,6 +106,15 @@ class OpenAIExtractor:
 
 
 class GeminiExtractor:
+    async def complete(self, system: str, user: str) -> str:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.llm_model or GEMINI_DEFAULT}:generateContent"
+        body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "generationConfig": {"temperature": 0.3}}
+        async with httpx.AsyncClient(timeout=TIMEOUT) as c:
+            r = await c.post(url, headers={"x-goog-api-key": settings.gemini_api_key}, json=body)
+            r.raise_for_status()
+            return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+
     async def extract_raw(self, transcript: str, cat: Catalogue) -> str:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.llm_model or GEMINI_DEFAULT}:generateContent"
         body = {"systemInstruction": {"parts": [{"text": SYSTEM}]},
