@@ -29,6 +29,7 @@ export function InboxScreen() {
   const tab = (sp.get('tab') as Tab) || 'all';
   const selRequest = sp.get('request');
   const selCallback = sp.get('callback');
+  const selEvent = sp.get('event');
   const [simOpen, setSimOpen] = useState(false);
 
   const query = useMemo(() => {
@@ -49,14 +50,14 @@ export function InboxScreen() {
   const items: Item[] = list.data?.pages.flatMap((p) => p.items) ?? [];
   const select = (it: { kind: string; id: string }) => {
     const n = new URLSearchParams(sp);
-    n.delete('request'); n.delete('callback');
-    n.set(it.kind === 'callback' ? 'callback' : 'request', it.id);
+    n.delete('request'); n.delete('callback'); n.delete('event');
+    n.set(it.kind === 'callback' ? 'callback' : it.kind === 'unhandled' ? 'event' : 'request', it.id);
     setSp(n, { replace: true });
   };
   const setTab = (k: Tab) => setSp(k === 'all' ? {} : { tab: k }, { replace: true });
 
   useEffect(() => {
-    if (!selRequest && !selCallback && tab !== 'callbacks') {
+    if (!selRequest && !selCallback && !selEvent && tab !== 'callbacks') {
       const first = items.find((i) => i.kind === 'request');
       if (first) select(first);
     }
@@ -118,7 +119,7 @@ export function InboxScreen() {
               {items.map((it) => (
                 <ListButton
                   key={`${it.kind}-${it.id}`}
-                  active={(it.kind === 'callback' ? selCallback : selRequest) === it.id}
+                  active={(it.kind === 'callback' ? selCallback : it.kind === 'unhandled' ? selEvent : selRequest) === it.id}
                   onClick={() => select(it)}
                   icon={SOURCE_ICON[it.source] ?? DEFAULT_ICON}
                   title={[it.farmer_name ?? it.phone, it.village_name].filter(Boolean).join(' · ')}
@@ -145,6 +146,8 @@ export function InboxScreen() {
 
       {selCallback ? (
         <CallbackPanel cb={callbacks.data?.items.find((c) => c.id === selCallback)} />
+      ) : selEvent ? (
+        <UnhandledPanel item={items.find((i) => i.id === selEvent)} />
       ) : selRequest ? (
         <RequestPanels id={selRequest} />
       ) : (
@@ -425,6 +428,24 @@ function ActionDialog({ r, kind, onClose }: { r: S<'RequestOut'>; kind: null | '
         </div>
       </div>
     </Modal>
+  );
+}
+
+function UnhandledPanel({ item }: { item: Item | undefined }) {
+  const { t, e } = useI18n();
+  const fmt = useFmt();
+  if (!item) return <section className="xl:col-span-9 bg-white border border-[#E2E7E1] rounded-xl p-10 text-center text-[13px] text-[#718077]">{t('inbox.select')}</section>;
+  return (
+    <section className="xl:col-span-9 bg-white border border-[#E2E7E1] rounded-xl p-5 space-y-4 max-w-2xl">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-[17px] font-semibold text-[#141E19]">{e('source', item.source)} · {item.farmer_name ?? item.phone}</h2>
+        {item.phone && <a href={`/chats?phone=${encodeURIComponent(item.phone)}`} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D6E9DC] text-[12.5px] font-medium text-[#166534] hover:bg-[#F0F7F2]"><MessageSquare className="w-3.5 h-3.5" />{t('chats.open')}</a>}
+      </div>
+      <dl className="grid grid-cols-3 gap-2 text-[13px]">
+        <dt className="text-[#718077]">{t('inbox.phone')}</dt><dd className="col-span-2 font-mono">{item.phone}</dd>
+        <dt className="text-[#718077]">{t('queue.received')}</dt><dd className="col-span-2">{fmt.dateTime(item.received_at)} · {fmt.age(item.age_seconds)}</dd>
+      </dl>
+    </section>
   );
 }
 
