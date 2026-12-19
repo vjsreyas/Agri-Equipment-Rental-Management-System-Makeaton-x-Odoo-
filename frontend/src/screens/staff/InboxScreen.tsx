@@ -115,7 +115,7 @@ export function InboxScreen() {
         ) : (
           <QueryState q={list}>
             <div className="text-[11.5px] text-[#718077] mt-3 mb-2">{t('inbox.order')}</div>
-            <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto -mx-1 px-1 pb-1" data-testid="inbox-list">
+            <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto overflow-x-hidden -mx-1 px-1 pb-1" data-testid="inbox-list">
               {items.map((it) => (
                 <ListButton
                   key={`${it.kind}-${it.id}`}
@@ -130,7 +130,7 @@ export function InboxScreen() {
                     <>
                       {it.urgent && <StatusTag label={t('inbox.tab.urgent')} tone="red" />}
                       {it.duplicate && <StatusTag label={t('inbox.duplicate')} tone="amber" />}
-                      {it.missing_fields.length > 0 && <StatusTag label={`${t('inbox.missing')}: ${it.missing_fields.map((f) => e('field', f)).join(', ')}`} tone="amber" />}
+                      {it.missing_fields.length > 0 && <StatusTag wrap label={`${t('inbox.missing')}: ${it.missing_fields.map((f) => e('field', f)).join(', ')}`} tone="amber" />}
                     </>
                   }
                 />
@@ -265,7 +265,7 @@ function RequestDetail({ r }: { r: S<'RequestOut'> }) {
             {r.acres && <span><span className="text-[#718077]">{t('inbox.field.area')}: </span><b>{r.area_value ? `${fmt.num(r.area_value)} ${e('land_unit', r.area_unit)} · ` : field ? `${field.label} · ` : ''}{fmt.acres(r.acres)}</b></span>}
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {r.missing_fields.length > 0 && <StatusTag tone="amber" label={`${t('inbox.missing')}: ${r.missing_fields.map((f) => e('field', f)).join(', ')}`} />}
+            {r.missing_fields.length > 0 && <StatusTag wrap tone="amber" label={`${t('inbox.missing')}: ${r.missing_fields.map((f) => e('field', f)).join(', ')}`} />}
             {r.duplicate_of_id && <StatusTag tone="amber" label={t('inbox.duplicate')} />}
             {r.reject_reason && <StatusTag tone="red" label={r.reject_reason} />}
           </div>

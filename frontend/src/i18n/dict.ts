@@ -70,8 +70,8 @@ const en = {
   'surge.confirmOn': 'Turn surge on',
   'surge.confirmOff': 'Turn surge off',
 
-  'today.counter.unhandled_events': 'Unhandled events',
-  'today.counter.drafts_to_review': 'Drafts to review',
+  'today.counter.unhandled_events': 'Messages not understood',
+  'today.counter.drafts_to_review': 'Requests to check',
   'today.counter.jobs_today': 'Jobs today',
   'today.counter.tools_overdue': 'Overdue tools',
   'today.counter.machines_down': 'Machines down',
@@ -94,7 +94,7 @@ const en = {
   'inbox.title': 'Unified intake inbox',
   'inbox.events': '{v} items',
   'inbox.tab.all': 'All',
-  'inbox.tab.needs_review': 'Needs review',
+  'inbox.tab.needs_review': 'To check',
   'inbox.tab.ready': 'Ready',
   'inbox.tab.urgent': 'Urgent',
   'inbox.order': 'Ordered by receipt time',
@@ -105,7 +105,7 @@ const en = {
   'inbox.request': 'Request {v}',
   'inbox.extraction': 'Structured extraction',
   'inbox.confidence': 'Confidence',
-  'inbox.missing': 'Missing',
+  'inbox.missing': 'Still needed',
   'inbox.duplicate': 'Possible duplicate',
   'inbox.transcript': 'Transcript',
   'inbox.voice': 'Voice note',
@@ -400,7 +400,7 @@ const enumEn: EnumDict = {
   ...enumEnB,
   booking_state: { waitlisted: 'Waitlisted', confirmed: 'Confirmed', dispatched: 'Dispatched', in_progress: 'In progress', completed: 'Completed', verified: 'Verified', invoiced: 'Invoiced', closed: 'Closed', rescheduled: 'Rescheduled', cancelled: 'Cancelled', interrupted: 'Interrupted', disputed: 'Disputed' },
   job_state: { assigned: 'Assigned', travelling: 'Travelling', arrived: 'Arrived', working: 'Working', work_ended: 'Work ended', verified: 'Verified', disputed: 'Disputed', interrupted: 'Interrupted', cancelled: 'Cancelled' },
-  request_state: { needs_review: 'Needs review', ready: 'Ready', clarification_requested: 'Asked farmer', converted: 'Booked', rejected: 'Rejected', merged: 'Merged' },
+  request_state: { needs_review: 'To check', ready: 'Ready', clarification_requested: 'Asked farmer', converted: 'Booked', rejected: 'Rejected', merged: 'Merged' },
   source: { whatsapp_text: 'WhatsApp text', whatsapp_voice: 'WhatsApp voice', missed_call: 'Missed call', voice_call: 'Voice call', walk_in: 'Walk-in', phone_entry: 'Phone entry' },
   resource_kind: { tractor: 'Tractors', rotavator: 'Rotavators', seed_drill: 'Seed drills', combine: 'Combines', straw_reaper: 'Straw reapers', operator: 'Operators', tool: 'Tools' },
   reservation_kind: { job: 'Job', travel: 'Travel', leave: 'Leave', away: 'Away', maintenance: 'Maintenance' },
@@ -408,8 +408,8 @@ const enumEn: EnumDict = {
   queue_override_reason: { medical_urgency: 'Medical urgency', crop_loss_risk: 'Crop-loss risk', pre_agreed_group_slot: 'Pre-agreed group slot', staff_error: 'Staff error' },
   callback_reason: { missed_call: 'Missed call', unclear_message: 'Unclear message', low_confidence: 'Low confidence', tool_overdue: 'Tool overdue', outbox_failed: 'Message failed', voice_dropped: 'Voice call dropped' },
   land_unit: { acre: 'acre', bigha: 'bigha', hectare: 'hectare' },
-  action_kind: { callback: 'Callback', tool_overdue: 'Tool overdue', review_request: 'Draft review', machine_down: 'Machine down', booking_attention: 'Booking attention', unhandled_event: 'Unhandled event' },
-  field: { service: 'Service', village: 'Village', area_value: 'Area', preferred_date: 'Date', crop: 'Crop', farmer: 'Farmer', field: 'Field' },
+  action_kind: { callback: 'Callback', tool_overdue: 'Tool overdue', review_request: 'Check request', machine_down: 'Machine down', booking_attention: 'Booking attention', unhandled_event: 'Message not understood' },
+  field: { service: 'Machine', village: 'Village', area_value: 'Land size', preferred_date: 'Date needed', service_code: 'Machine', village_id: 'Village', acres: 'Land size', preferred_from: 'Date needed', farmer_id: 'Farmer', area_unit: 'Land unit', crop: 'Crop', farmer: 'Farmer', field: 'Field' },
 };
 const enumHi: EnumDict = {
   ...enumHiB,
@@ -424,7 +424,7 @@ const enumHi: EnumDict = {
   callback_reason: { missed_call: 'मिस्ड कॉल', unclear_message: 'अस्पष्ट संदेश', low_confidence: 'कम विश्वास', tool_overdue: 'औज़ार देर से', outbox_failed: 'संदेश नहीं गया', voice_dropped: 'कॉल कटी' },
   land_unit: { acre: 'एकड़', bigha: 'बीघा', hectare: 'हेक्टेयर' },
   action_kind: { callback: 'कॉलबैक', tool_overdue: 'औज़ार देर से', review_request: 'ड्राफ्ट जाँच', machine_down: 'मशीन खराब', booking_attention: 'बुकिंग ध्यान', unhandled_event: 'अनसुलझा संदेश' },
-  field: { service: 'सेवा', village: 'गाँव', area_value: 'रकबा', preferred_date: 'तारीख', crop: 'फ़सल', farmer: 'किसान', field: 'खेत' },
+  field: { service: 'मशीन', village: 'गाँव', area_value: 'रकबा', preferred_date: 'तारीख', service_code: 'मशीन', village_id: 'गाँव', acres: 'रकबा', preferred_from: 'तारीख', farmer_id: 'किसान', area_unit: 'रकबे की इकाई', crop: 'फ़सल', farmer: 'किसान', field: 'खेत' },
 };
 
 export type Lang = 'en' | 'hi';

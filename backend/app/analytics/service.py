@@ -233,13 +233,13 @@ async def home(db) -> dict:
     vn = {v.id: v.name for v in (await db.execute(select(Village))).scalars()}
     jobs_today = (await db.execute(select(func.count()).select_from(Booking).where(
         Booking.job_window.op("&&")(func.tstzrange(a, b)), Booking.state.not_in([B.waitlisted, B.cancelled])))).scalar()
-    acts = [{"kind": "review_request", "title": f"Review {r.ref} ({vn.get(r.village_id, '-')}, {r.service_code or 'service?'})", "entity": "request",
+    acts = [{"kind": "review_request", "title": f"Check request {r.ref}: {vn.get(r.village_id) or 'village not known'}, {str(r.service_code).replace('_', ' ') if r.service_code else 'machine not said'}", "entity": "request",
              "id": r.id, "urgency": 2, "since": r.received_at} for r in drafts]
     acts += [{"kind": "callback", "title": f"Call back {c.phone} ({c.reason})", "entity": "callback_task", "id": c.id, "urgency": 1,
               "since": c.created_at} for c in cbs]
     acts += [{"kind": "attention_booking", "title": f"{x.ref}: {x.attention_reason}", "entity": "booking", "id": x.id, "urgency": 0,
               "since": x.updated_at} for x in attn]
-    acts += [{"kind": "unhandled_event", "title": f"Unhandled {e.source} from {e.phone}", "entity": "inbound_event", "id": e.id, "urgency": 3,
+    acts += [{"kind": "unhandled_event", "title": f"Message from {e.phone} was not understood", "entity": "inbound_event", "id": e.id, "urgency": 3,
               "since": e.received_at} for e in unh]
     acts += [{"kind": "machine_down", "title": f"{m.code} is down", "entity": "resource", "id": m.id, "urgency": 0, "since": m.updated_at} for m in down]
     acts += [{"kind": "tool_overdue", "title": f"{code} overdue", "entity": "tool_checkout", "id": i, "urgency": 2, "since": due} for i, due, code in overdue]

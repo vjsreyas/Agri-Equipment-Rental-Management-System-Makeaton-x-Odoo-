@@ -3919,6 +3919,7 @@ export interface components {
          *         "owner_snapshot",
          *         "onboard_details",
          *         "staff_message",
+         *         "ask_missing",
          *         "slot_options",
          *         "invalid_choice",
          *         "cash_noted"
@@ -10875,7 +10876,7 @@ export interface components {
          * TemplateKey
          * @enum {string}
          */
-        TemplateKey: "ack" | "missed_call" | "clarify" | "confirmed" | "waitlisted" | "queue_position" | "operator_on_way" | "completed_bill" | "rescheduled" | "cancelled" | "otp" | "payment_received" | "due_reminder" | "delay_notice" | "straw_reaper_offer" | "tool_due_reminder" | "tool_overdue" | "weather_hold" | "owner_snapshot" | "onboard_details" | "staff_message" | "slot_options" | "invalid_choice" | "cash_noted";
+        TemplateKey: "ack" | "missed_call" | "clarify" | "confirmed" | "waitlisted" | "queue_position" | "operator_on_way" | "completed_bill" | "rescheduled" | "cancelled" | "otp" | "payment_received" | "due_reminder" | "delay_notice" | "straw_reaper_offer" | "tool_due_reminder" | "tool_overdue" | "weather_hold" | "owner_snapshot" | "onboard_details" | "staff_message" | "ask_missing" | "slot_options" | "invalid_choice" | "cash_noted";
         /**
          * TemplateOut
          * @example {

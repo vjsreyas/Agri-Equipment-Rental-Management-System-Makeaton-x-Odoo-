@@ -414,6 +414,8 @@ async def draft_and_book(db, ev: InboundEvent, transcript: str, stt_name: str) -
     r = await draft_request(db, ev, transcript, stt_name)
     if r.state == RequestState.ready and r.source in conversation.WHATSAPP:
         await conversation.book(db, r.id)
+    elif r.state == RequestState.needs_review and r.source in conversation.WHATSAPP:
+        await conversation.ask_missing(db, r)
     return r
 
 

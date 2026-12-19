@@ -63,6 +63,22 @@ def _slot_opts(slots: list[dict]) -> str:
     return "\n".join(f"{i} - {s['label']}" for i, s in enumerate(slots, 1))
 
 
+async def ask_missing(db, r: Request) -> None:
+    'Ask the farmer once, in one message, for whatever the request still lacks. Their reply folds into the open draft.'
+    from app.config import service as cfg
+    from app.notify.templates import MISSING_ASK
+    asks = [k for k in ("service_code", "village_id", "acres", "preferred_from") if k in (r.missing_fields or [])]
+    said_place = ((r.extracted or {}).get("fields", {}).get("location") or {}).get("value")
+    if said_place:  # they told us the place but it is not in our village list: staff add it, asking again would loop
+        asks = [k for k in asks if k != "village_id"]
+    if not asks:
+        return
+    lang = (await cfg.get_all(db)).get("farmer_language", "hi")
+    items = ", ".join(f"{i}) {MISSING_ASK[lang][k]}" for i, k in enumerate(asks, 1))
+    await queue_message(db, r.phone, TemplateKey.ask_missing, {"ref": r.ref, "items": items}, r.farmer_id,
+                        dedupe_key=f"ask_missing:{r.id}:{'-'.join(asks)}")
+
+
 async def handle(db, ev: InboundEvent, transcript: str, stt_name: str) -> bool:
     'Returns True when the message was an answer inside an open dialogue.'
     c = await get(db, ev.phone)

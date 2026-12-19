@@ -23,6 +23,7 @@ TEMPLATES: dict[T, str] = {
     T.owner_snapshot: "आपकी रिपोर्ट ({view}) तैयार है: {link}",
     T.onboard_details: "नमस्ते! धरती एग्री रेंटल्स में आपका स्वागत है। पहली बार के लिए एक ही संदेश (लिखकर या वॉइस नोट) में बताएं: 1) कौन सी मशीन/औज़ार किराये पर चाहिए, 2) आपकी जगह (गाँव), 3) कौन सा खेत, 4) आपका नाम।",
     T.staff_message: "{text}",
+    T.ask_missing: "आपका अनुरोध ({ref}) मिल गया। आगे बढ़ने के लिए कृपया एक संदेश में बताएं: {items}",
     T.slot_options: "{date} को मशीन खाली नहीं है ({ref})। ये समय खाली हैं, सिर्फ़ नंबर भेजें:\n{options}\n0 - हमें कॉल करें",
     T.invalid_choice: "कृपया सूची में से सिर्फ़ नंबर भेजें:\n{options}",
     T.cash_noted: "ठीक है, ₹{amount} नकद ऑपरेटर को दें। रसीद आपको WhatsApp पर मिलेगी।",
@@ -59,6 +60,7 @@ TEMPLATES_EN: dict[T, str] = {
     T.owner_snapshot: "Your report ({view}) is ready: {link}",
     T.onboard_details: "Hello! Welcome to Dharti Agri Rentals. As this is your first time, please send ONE message (text or voice note) with: 1) the tool or machine you want to rent, 2) your location (village), 3) which field, 4) your name.",
     T.staff_message: "{text}",
+    T.ask_missing: "We got your request ({ref}). To go ahead, please tell us in one message: {items}",
     T.slot_options: "No machine is free on {date} ({ref}). These times are free, send only the number:\n{options}\n0 - Call us",
     T.invalid_choice: "Please send only a number from the list:\n{options}",
     T.cash_noted: "OK, give Rs {amount} in cash to the operator. You will get the receipt on WhatsApp.",
@@ -91,6 +93,13 @@ def inr(paise: int) -> str:
         head = head[:-2]
     return ",".join(([head] if head else []) + groups) + "," + tail
 
+
+MISSING_ASK = {
+    "hi": {"service_code": "कौन सी मशीन चाहिए (रोटावेटर, सीड ड्रिल, कंबाइन, स्ट्रॉ रीपर)", "village_id": "आपका गाँव",
+           "acres": "खेत कितना बड़ा है (बीघा या एकड़)", "preferred_from": "मशीन किस दिन चाहिए"},
+    "en": {"service_code": "which machine you need (rotavator, seed drill, combine, straw reaper)", "village_id": "your village",
+           "acres": "how big the field is (bigha or acres)", "preferred_from": "which day you need it"},
+}
 
 QUESTIONS: dict[str, str] = {
     "area_value": "आपके खेत का रकबा कितना है? (बीघा या एकड़ में बताएं)",

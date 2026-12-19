@@ -319,6 +319,7 @@ class TemplateKey(StrEnum):
     owner_snapshot = "owner_snapshot"
     onboard_details = "onboard_details"
     staff_message = "staff_message"
+    ask_missing = "ask_missing"
     slot_options = "slot_options"
     invalid_choice = "invalid_choice"
     cash_noted = "cash_noted"

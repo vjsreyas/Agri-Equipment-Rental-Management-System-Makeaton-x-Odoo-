@@ -15908,6 +15908,7 @@
               "owner_snapshot",
               "onboard_details",
               "staff_message",
+              "ask_missing",
               "slot_options",
               "invalid_choice",
               "cash_noted"
@@ -26763,6 +26764,7 @@
           "owner_snapshot",
           "onboard_details",
           "staff_message",
+          "ask_missing",
           "slot_options",
           "invalid_choice",
           "cash_noted"
