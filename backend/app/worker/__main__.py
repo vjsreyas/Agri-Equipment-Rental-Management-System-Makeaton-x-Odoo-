@@ -1,0 +1,74 @@
+"""Worker: Postgres job_queue (FOR UPDATE SKIP LOCKED) + APScheduler for timed jobs.
+
+The API and the worker only talk through rows (job_queue, outbox_message).
+"""
+import asyncio
+import logging
+import os
+import socket
+from datetime import timedelta
+
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from sqlalchemy import select, update
+
+from app import models_all  # noqa: F401
+from app.core.db import SessionLocal
+from app.core.enums import QueueJobState
+from app.core.models import JobQueue
+from app.core.timeutil import utcnow
+from app.worker.handlers import HANDLERS
+
+log = logging.getLogger("app.worker")
+WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
+
+
+async def run_one() -> bool:
+    """Claim and run one due job. Handler effects and job completion commit in ONE transaction."""
+    async with SessionLocal() as db:
+        job = (await db.execute(select(JobQueue).where(JobQueue.state == QueueJobState.pending, JobQueue.run_at <= utcnow())
+                                .order_by(JobQueue.run_at).limit(1).with_for_update(skip_locked=True))).scalar_one_or_none()
+        if job is None:
+            return False
+        job_id, kind, payload, attempts, max_attempts = job.id, job.kind, dict(job.payload), job.attempts, job.max_attempts
+        try:
+            handler = HANDLERS[kind]
+            job.locked_by, job.locked_at = WORKER_ID, utcnow()
+            await handler(db, payload)
+            job.state, job.attempts = QueueJobState.done, attempts + 1
+            await db.commit()
+        except Exception as e:  # noqa: BLE001
+            await db.rollback()
+            log.exception("job %s (%s) failed", job_id, kind)
+            async with SessionLocal() as db2:
+                n = attempts + 1
+                await db2.execute(update(JobQueue).where(JobQueue.id == job_id).values(
+                    attempts=n, last_error=str(e)[:500],
+                    state=QueueJobState.failed if n >= max_attempts else QueueJobState.pending,
+                    run_at=utcnow() + timedelta(seconds=2 ** n)))
+                await db2.commit()
+    return True
+
+
+async def loop(stop: asyncio.Event):
+    while not stop.is_set():
+        try:
+            busy = await run_one()
+        except Exception:  # noqa: BLE001
+            log.exception("worker loop error")
+            busy = False
+        if not busy:
+            await asyncio.sleep(1)
+
+
+async def main():
+    stop = asyncio.Event()
+    scheduler = AsyncIOScheduler(timezone="Asia/Kolkata")
+    # Timed jobs (send_outbox, tool_overdue_scan, dues_reminders, service_due_scan) are registered in phase 2/3.
+    scheduler.start()
+    log.info("worker %s started", WORKER_ID)
+    await loop(stop)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(main())
