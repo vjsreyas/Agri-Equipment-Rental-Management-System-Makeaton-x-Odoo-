@@ -203,7 +203,9 @@ async def test_seed_empty_scenario_has_no_demo_data(owner_db):
     from app.seed import seed
     await seed(db, "empty")
     assert (await db.execute(select(func.count()).select_from(Farmer))).scalar() == 0
-    assert (await db.execute(select(func.count()).select_from(StaffUser))).scalar() == 1
+    from app.fleet.models import Resource
+    assert (await db.execute(select(func.count()).select_from(StaffUser))).scalar() == 13  # owner, manager, mechanic, 10 operators
+    assert (await db.execute(select(func.count()).select_from(Resource))).scalar() == 44  # the brief's fleet (+rotavators, tools, operators)
 
 
 def test_gemini_extractor_selected(monkeypatch):

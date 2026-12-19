@@ -120,6 +120,7 @@ async def bill_cash(token: str, db: AsyncSession = Depends(get_db)):
                data={"farmer": farmer.name, "amount_paise": b["balance_paise"]})
     await queue_message(db, farmer.phone, TemplateKey.cash_noted, {"amount": inr(max(b["balance_paise"], 0))}, farmer.id,
                         dedupe_key=f"cash_noted:{farmer.id}:{b['balance_paise']}")
+    await db.commit()  # the audit entry and the WhatsApp receipt note must survive the request
     return {"ok": True}
 
 

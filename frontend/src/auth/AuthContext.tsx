@@ -24,7 +24,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const [hasToken, setHasToken] = useState(() => !!getTokens());
   useEffect(() => onTokensChange(() => setHasToken(!!getTokens())), []);
-  const me = useApi('/api/v1/me', {}, { enabled: hasToken, staleTime: 60_000, retry: false });
+  // The last known profile is kept on the device so an operator who reopens the app offline is not sent to sign-in.
+  const meKey = `dharti.me.${location.pathname.startsWith('/op') ? 'operator' : 'staff'}`;
+  const cachedMe = (() => { try { return JSON.parse(localStorage.getItem(meKey) ?? 'null') as S<'MeOut'> | null; } catch { return null; } })();
+  const me = useApi('/api/v1/me', {}, { enabled: hasToken, staleTime: 60_000, retry: false, ...(hasToken && cachedMe ? { initialData: cachedMe, initialDataUpdatedAt: 0 } : {}) });
+  useEffect(() => { if (me.data && !me.isError) localStorage.setItem(meKey, JSON.stringify(me.data)); }, [me.data, me.isError, meKey]);
   const settings = useApi('/api/v1/settings', {}, { enabled: hasToken && !!me.data && me.data.role !== 'operator', staleTime: 300_000 });
   useEffect(() => setDisplayTimezone(settings.data?.timezone), [settings.data?.timezone]);
 
@@ -38,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     can: (p) => !p || !!me.data?.permissions.includes(p),
     login: async (username, password) => store(await api.post('/api/v1/auth/login', { body: { username, password } })),
     operatorLogin: async (phone, pin) => store(await api.post('/api/v1/auth/operator-login', { body: { phone, pin } })),
-    logout: () => { setTokens(null); qc.clear(); },
+    logout: () => { setTokens(null); localStorage.removeItem(meKey); qc.clear(); },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

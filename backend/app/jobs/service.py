@@ -73,6 +73,22 @@ async def _booking_to(db, actor, b: Booking, to: B, reason: str | None = None) -
                data={"ref": b.ref, "state": to}, before={"state": before}, after={"state": to}, reason=reason)
 
 
+async def _notify_on_way(db, b: Booking, job: Job) -> None:
+    'Tell the farmer on WhatsApp that the operator has left (once per booking).'
+    from app.auth.models import StaffUser
+    from app.core.enums import TemplateKey
+    from app.farmers.models import Farmer
+    from app.fleet.models import Resource
+    from app.notify.service import queue_message
+    farmer = await db.get(Farmer, b.farmer_id)
+    op = job.operator_id and await db.get(Resource, job.operator_id)
+    if not farmer or not op:
+        return
+    u = (await db.execute(select(StaffUser).where(StaffUser.resource_id == op.id))).scalar_one_or_none()
+    await queue_message(db, farmer.phone, TemplateKey.operator_on_way, {"ref": b.ref, "operator": op.name, "phone": u.phone if u else ""},
+                        farmer.id, dedupe_key=f"on_way:{b.id}")
+
+
 async def apply_event(db, actor, job: Job, ev: JobEventIn) -> bool:
     if not await claim(db, ev.client_key, f"job_event:{ev.type}", actor):
         return False
@@ -92,6 +108,7 @@ async def apply_event(db, actor, job: Job, ev: JobEventIn) -> bool:
         job.travel_started_at = ev.at
         if b.state in (B.confirmed, B.rescheduled):
             await _booking_to(db, actor, b, B.dispatched)
+            await _notify_on_way(db, b, job)
     elif t == E.arrive:
         go(J.arrived)
         job.arrived_at = ev.at
