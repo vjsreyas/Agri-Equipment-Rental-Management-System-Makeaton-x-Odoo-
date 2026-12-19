@@ -85,7 +85,7 @@ async def clear_chats(db: AsyncSession = Depends(get_db), actor=Depends(require(
     from app.core import storage
     keys = (await db.execute(text("SELECT media_key FROM inbound_event WHERE media_key IS NOT NULL"))).scalars().all()
     # Requests are business records and stay, but lose their link to the deleted chat.
-    await db.execute(text("UPDATE request SET event_id = NULL, transcript = NULL, media_key = NULL"))
+    await db.execute(text("UPDATE request SET event_id = NULL, transcript = NULL"))
     for t in ("callback_task", "wa_conversation", "outbox_message", "inbound_event"):
         await db.execute(text(f"DELETE FROM {t}"))
     await emit(db, actor, "chat.cleared", "chat", None, channels=(CH.inbox,), data={"media_files": len(keys)})
