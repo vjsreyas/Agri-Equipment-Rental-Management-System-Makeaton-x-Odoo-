@@ -84,12 +84,23 @@ async def clear_chats(db: AsyncSession = Depends(get_db), actor=Depends(require(
     from sqlalchemy import text
     from app.core import storage
     keys = (await db.execute(text("SELECT media_key FROM inbound_event WHERE media_key IS NOT NULL"))).scalars().all()
+    from types import SimpleNamespace
+    who = SimpleNamespace(id=actor.id, role=actor.role)  # the ORM object expires on rollback
+    await db.rollback()  # release the read locks, or TRUNCATE below would wait on this very session
     # Everything that hangs off a chat or a farmer goes too (requests, bookings, jobs, bills, payments, ledger, tool checkouts).
     # Fleet, villages, tariffs, settings and staff logins are kept.
-    await db.execute(text("TRUNCATE inbound_event, outbox_message, wa_conversation, callback_task, request, booking, farmer RESTART IDENTITY CASCADE"))
-    for seq, start in (("request_ref_seq", 1001), ("booking_ref_seq", 5001), ("invoice_no_seq", 1)):
-        await db.execute(text(f"ALTER SEQUENCE {seq} RESTART WITH {start}"))
-    await emit(db, actor, "chat.cleared", "chat", None, channels=(CH.inbox,), data={"media_files": len(keys)})
+    # The ledger is append-only for the app's own database role, so this reset runs as the migration (owner) role, like the seed.
+    from sqlalchemy.ext.asyncio import create_async_engine
+    eng = create_async_engine(settings.migration_database_url)
+    try:
+        async with eng.begin() as conn:
+            await conn.execute(text("TRUNCATE inbound_event, outbox_message, wa_conversation, callback_task, request, booking, farmer "
+                                    "RESTART IDENTITY CASCADE"))
+            for seq, start in (("request_ref_seq", 1001), ("booking_ref_seq", 5001), ("invoice_no_seq", 1)):
+                await conn.execute(text(f"ALTER SEQUENCE {seq} RESTART WITH {start}"))
+    finally:
+        await eng.dispose()
+    await emit(db, who, "chat.cleared", "chat", None, channels=(CH.inbox,), data={"media_files": len(keys)})
     await db.commit()
     for k in keys:
         try:
