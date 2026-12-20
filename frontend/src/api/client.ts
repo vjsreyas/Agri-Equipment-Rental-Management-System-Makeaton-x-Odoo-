@@ -143,7 +143,8 @@ function buildUrl(template: string, path?: object, query?: object): string {
 
 async function raw(method: Method, template: string, o: CallOpts<never, never> & { path?: object; query?: object; body?: unknown }, retried = false): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const tok = template.includes('/auth/') || template.includes('/p/') ? null : await ensureAccess();
+  const authenticated = !template.includes('/p/') && (!template.includes('/auth/') || template === '/api/v1/auth/stream-ticket');
+  const tok = authenticated ? await ensureAccess() : null;
   if (tok) headers.Authorization = `Bearer ${tok}`;
   if (o.body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'get' && method !== 'delete' && !template.includes('/auth/')) headers['Idempotency-Key'] = o.idempotencyKey ?? newKey();
@@ -159,7 +160,7 @@ async function raw(method: Method, template: string, o: CallOpts<never, never> &
   } catch (e) {
     throw new ApiError(0, 'NETWORK', (e as Error).message, null);
   }
-  if (res.status === 401 && tok && !retried && !template.includes('/auth/')) {
+  if (res.status === 401 && tok && !retried) {
     if ((await refreshSession()) === 'ok') return raw(method, template, { ...o, idempotencyKey: headers['Idempotency-Key'] }, true);
   }
   return res;

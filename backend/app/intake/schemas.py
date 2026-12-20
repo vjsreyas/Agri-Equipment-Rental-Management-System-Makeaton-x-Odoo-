@@ -60,7 +60,7 @@ class InboxItem(Schema):
                        "received_at": TS, "age_seconds": 540, "farmer_name": "Ramu Patel", "village_name": "Rampur", "phone": "+919826012345",
                        "service_code": "seed_drill", "preferred_from": "2026-12-20", "min_confidence": 0.88, "missing_fields": [],
                        "duplicate": False, "callback_status": None, "state": "ready", "urgent": False})
-    kind: str = F("'request', 'callback' or 'unhandled' (event with neither).")
+    kind: str = F("'request', 'callback', 'unhandled', or 'message' (WhatsApp activity without a request or callback).")
     id: UUID = F("Request, callback task or event id (by kind).")
     event_id: UUID | None = O("Inbound event.")
     ref: str | None = O("Request ref.")
@@ -76,7 +76,7 @@ class InboxItem(Schema):
     missing_fields: list[str] = F("Missing-field chips.")
     duplicate: bool = F("Duplicate badge.")
     callback_status: str | None = O("'open' / 'done' when a callback task exists.")
-    state: str = F("Request state, 'open' callback, or 'unhandled'.")
+    state: str = F("Request state, 'open' callback, or inbound event status.")
     urgent: bool = F("Preferred date is today/tomorrow or the item is older than 2 h.")
 
 

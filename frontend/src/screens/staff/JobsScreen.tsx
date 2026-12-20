@@ -97,6 +97,7 @@ function JobDetail({ id }: { id: string }) {
   const q = useApi('/api/v1/jobs/{job_id}', { path: { job_id: id } });
   const approve = useApiMutation('patch', '/api/v1/downtime/{downtime_id}', ['/api/v1/jobs']);
   const invoice = useApiMutation('post', '/api/v1/jobs/{job_id}/invoice', ['/api/v1/jobs', '/api/v1/invoices']);
+  const feedback = useApiMutation('post', '/api/v1/feedback/request', ['/api/v1/feedback']);
   const j = q.data;
   return (
     <div className="p-4 min-w-0">
@@ -151,6 +152,12 @@ function JobDetail({ id }: { id: string }) {
             </section>
             {j.state === 'verified' && !j.invoice_id && can('invoices.manage') && (
               <Button variant="primary" disabled={invoice.isPending} onClick={() => invoice.mutate({ path: { job_id: j.id }, body: { payment_terms: 'immediate' } }, { onError: toast.error, onSuccess: () => { toast.push(t('common.saved')); q.refetch(); } })}>{t('jobs.createInvoice')}</Button>
+            )}
+            {(j.state === 'verified' || j.invoice_id) && can('feedback.manage') && (
+              <Button disabled={feedback.isPending} onClick={() => feedback.mutate({ body: { booking_id: j.booking_id } }, {
+                onError: toast.error,
+                onSuccess: ({ queued }) => toast.push(t(queued ? 'fb.resent' : 'fb.alreadyQueued')),
+              })}>{t('fb.request')}</Button>
             )}
           </div>
         )}

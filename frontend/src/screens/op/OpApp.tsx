@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowLeft, Camera, Check, ChevronRight, ClipboardList, Eye, EyeOff, MapPin, MoreVertical, Phone, RefreshCw, Tractor, Wifi, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router';
 import { api, ApiError, newKey, setRealm, type S } from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { ServiceName } from '../../api/shared';
@@ -169,6 +169,7 @@ function OpShell() {
             <div className="fixed inset-0 z-30" onClick={() => setMenu(false)} />
             <div className="absolute right-0 top-14 z-40 w-56 bg-white text-[#111827] rounded-2xl shadow-lg border border-[#E5E7EB] p-2 space-y-1 op-in">
               <div className="flex items-center justify-center min-h-12"><LangToggle /></div>
+              <Link to="/op/change-pin" className="flex items-center min-h-12 rounded-xl px-3 text-[16px] active:bg-[#F3F4F6]" onClick={() => setMenu(false)}>{t('op.v2.changePin')}</Link>
               <button type="button" className="w-full min-h-12 rounded-xl text-left px-3 text-[16px] text-[#991B1B] active:bg-[#F3F4F6] cursor-pointer" onClick={logout}>{t('common.signout')}</button>
             </div>
           </>)}
@@ -178,8 +179,54 @@ function OpShell() {
         <Routes>
           <Route index element={<JobList jobs={jobs} drafts={drafts} loaded={loaded} />} />
           <Route path="job/:id" element={<JobFlow jobs={jobs} drafts={drafts} loaded={loaded} after={push} />} />
+          <Route path="change-pin" element={<ChangePin online={net} />} />
         </Routes>
       </main>
+    </div>
+  );
+}
+
+function ChangePin({ online }: { online: boolean }) {
+  const { t } = useI18n();
+  const { changePassword } = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const valid = current.length >= 4 && /^[0-9]{4,6}$/.test(next) && !!confirm;
+  return (
+    <div className="space-y-4">
+      <Link to="/op" className="inline-flex min-h-12 items-center gap-2 text-[#17452C]"><ArrowLeft className="w-5 h-5" />{t('op.v2.back')}</Link>
+      <form className={`${CARD} space-y-4`} onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy || !online || !valid) return;
+        if (next !== confirm) { toast.push(t('op.v2.pinMismatch'), 'error'); return; }
+        setBusy(true);
+        try {
+          await changePassword(current, next);
+          toast.push(t('common.saved'), 'success');
+          navigate('/op', { replace: true });
+        } catch (error) {
+          toast.error(error);
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <h1 className="text-xl font-semibold">{t('op.v2.changePin')}</h1>
+        <label className="block space-y-1.5"><span>{t('op.v2.currentPin')}</span>
+          <input className={INPUT} type="password" inputMode="numeric" autoComplete="current-password" maxLength={6} value={current} onChange={(event) => setCurrent(event.target.value.replace(/\D/g, ''))} />
+        </label>
+        <label className="block space-y-1.5"><span>{t('op.v2.newPin')}</span>
+          <input className={INPUT} type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={next} onChange={(event) => setNext(event.target.value.replace(/\D/g, ''))} />
+        </label>
+        <label className="block space-y-1.5"><span>{t('op.v2.confirmPin')}</span>
+          <input className={INPUT} type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={confirm} onChange={(event) => setConfirm(event.target.value.replace(/\D/g, ''))} />
+        </label>
+        {!online && <p role="status">{t('op.offline')}</p>}
+        <button type="submit" className={PRIMARY} disabled={busy || !online || !valid}>{busy ? t('op.v2.saving') : t('b.save')}</button>
+      </form>
     </div>
   );
 }

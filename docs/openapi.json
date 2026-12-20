@@ -2644,6 +2644,18 @@
               "default": "newest",
               "title": "Order"
             }
+          },
+          {
+            "name": "include_activity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Include converted requests and WhatsApp messages without a request or callback.",
+              "default": false,
+              "title": "Include Activity"
+            },
+            "description": "Include converted requests and WhatsApp messages without a request or callback."
           }
         ],
         "responses": {
@@ -19956,7 +19968,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "'request', 'callback' or 'unhandled' (event with neither)."
+            "description": "'request', 'callback', 'unhandled', or 'message' (WhatsApp activity without a request or callback)."
           },
           "id": {
             "type": "string",
@@ -20104,7 +20116,7 @@
           "state": {
             "type": "string",
             "title": "State",
-            "description": "Request state, 'open' callback, or 'unhandled'."
+            "description": "Request state, 'open' callback, or inbound event status."
           },
           "urgent": {
             "type": "boolean",

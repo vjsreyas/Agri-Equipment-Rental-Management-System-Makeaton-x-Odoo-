@@ -55,10 +55,36 @@ async def test_whatsapp_request_auto_confirmed_when_free(owner_db, client):
     v = await fx.village(db, lat=22.7533, lng=75.8937)
     await fx.fleet(db, tractors=1, drills=1, operators=1)
     await farmer(db, A, v)
+    mgr = await fx.user(db)
     await db.commit()
     last = await say(client, A, "w1", voice="kal seed drill chahiye 12 bigha")
     assert "बुकिंग पक्की" in last
     assert (await db.execute(text("SELECT state FROM booking"))).scalar() == "confirmed"
+    headers = fx.auth(mgr)
+    inbox = await client.get("/api/v1/inbox?include_activity=true", headers=headers)
+    assert inbox.status_code == 200
+    assert [(item["kind"], item["state"], item["village_name"]) for item in inbox.json()["items"]] == [
+        ("request", "converted", v.name),
+    ]
+
+
+async def test_inbox_activity_shows_pending_and_onboarding_messages(owner_db, client):
+    db = owner_db
+    mgr = await fx.user(db)
+    await db.commit()
+    headers = fx.auth(mgr)
+    await post_wa(client, envelope(msg_id="new-message", kind="text", phone=A, body="hello Dharti"))
+    params = {"include_activity": "true", "q": "hello Dharti"}
+    response = await client.get("/api/v1/inbox", headers=headers, params=params)
+    assert response.status_code == 200
+    [pending] = response.json()["items"]
+    assert (pending["kind"], pending["state"]) == ("message", "received")
+    await drain()
+    response = await client.get("/api/v1/inbox", headers=headers, params=params)
+    assert response.status_code == 200
+    [linked] = response.json()["items"]
+    assert (linked["id"], linked["kind"], linked["state"]) == (pending["id"], "message", "linked")
+    assert (await client.get("/api/v1/inbox", headers=headers)).json()["items"] == []
 
 
 async def test_busy_day_offers_slots_and_two_farmers_never_share_one(owner_db, client):

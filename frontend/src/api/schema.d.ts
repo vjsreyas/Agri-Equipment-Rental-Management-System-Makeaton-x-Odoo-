@@ -6037,7 +6037,7 @@ export interface components {
         InboxItem: {
             /**
              * Kind
-             * @description 'request', 'callback' or 'unhandled' (event with neither).
+             * @description 'request', 'callback', 'unhandled', or 'message' (WhatsApp activity without a request or callback).
              */
             kind: string;
             /**
@@ -6113,7 +6113,7 @@ export interface components {
             callback_status?: string | null;
             /**
              * State
-             * @description Request state, 'open' callback, or 'unhandled'.
+             * @description Request state, 'open' callback, or inbound event status.
              */
             state: string;
             /**
@@ -15261,6 +15261,8 @@ export interface operations {
                 limit?: number;
                 q?: string | null;
                 order?: string;
+                /** @description Include converted requests and WhatsApp messages without a request or callback. */
+                include_activity?: boolean;
             };
             header?: never;
             path?: never;

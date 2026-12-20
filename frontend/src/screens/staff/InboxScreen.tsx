@@ -36,7 +36,7 @@ export function InboxScreen() {
   useEffect(() => { const h = window.setTimeout(() => setQ(qRaw.trim()), 300); return () => window.clearTimeout(h); }, [qRaw]);
 
   const query = useMemo(() => {
-    const base = { order: 'newest', ...(q ? { q } : {}) };
+    const base = { order: 'newest', include_activity: tab === 'all', ...(q ? { q } : {}) };
     if (tab === 'needs_review' || tab === 'ready') return { ...base, state: tab };
     if (tab === 'urgent') return { ...base, urgent: true };
     return base;
@@ -44,10 +44,11 @@ export function InboxScreen() {
 
   const list = useInfiniteQuery({
     queryKey: ['/api/v1/inbox', null, query],
-    queryFn: ({ pageParam, signal }) => api.get('/api/v1/inbox', { query: { ...query, cursor: pageParam ?? undefined, limit: 50 } as never, signal }),
+    queryFn: ({ pageParam, signal }) => api.get('/api/v1/inbox', { query: { ...query, cursor: pageParam ?? undefined, limit: 50 }, signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (p) => p.next_cursor ?? null,
     enabled: tab !== 'callbacks',
+    refetchInterval: 12_000,
   });
   const callbacks = useApi('/api/v1/callbacks', { query: { open_only: true, limit: 100 } }, { enabled: tab === 'callbacks' || !!selCallback });
 
@@ -55,17 +56,20 @@ export function InboxScreen() {
   const select = (it: { kind: string; id: string }) => {
     const n = new URLSearchParams(sp);
     n.delete('request'); n.delete('callback'); n.delete('event');
-    n.set(it.kind === 'callback' ? 'callback' : it.kind === 'unhandled' ? 'event' : 'request', it.id);
+    n.set(it.kind === 'request' ? 'request' : it.kind === 'callback' ? 'callback' : 'event', it.id);
     setSp(n, { replace: true });
   };
   const setTab = (k: Tab) => setSp(k === 'all' ? {} : { tab: k }, { replace: true });
 
   useEffect(() => {
-    if (!selRequest && !selCallback && !selEvent && tab !== 'callbacks') {
-      const first = items.find((i) => i.kind === 'request');
+    if (selEvent) {
+      const processed = items.find((item) => item.event_id === selEvent && (item.kind === 'request' || item.kind === 'callback'));
+      if (processed) select(processed);
+    } else if (!selRequest && !selCallback && tab !== 'callbacks') {
+      const [first] = items;
       if (first) select(first);
     }
-  }, [items.length, tab, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [list.data, selRequest, selCallback, selEvent, tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tabs: [Tab, string][] = [
     ['all', t('inbox.tab.all')],
@@ -88,7 +92,7 @@ export function InboxScreen() {
         </div>
         <label className="flex items-center gap-2 mt-3 px-2.5 py-1.5 rounded-md border border-[#E2E7E1] bg-[#FAFBF9]">
           <Search className="w-3.5 h-3.5 text-[#718077]" />
-          <input value={qRaw} onChange={(ev) => setQRaw(ev.target.value)} placeholder={t('inbox.search')} aria-label={t('inbox.search')} className="flex-1 min-w-0 bg-transparent outline-none text-[13px]" />
+          <input value={qRaw} maxLength={80} onChange={(ev) => setQRaw(ev.target.value)} placeholder={t('inbox.search')} aria-label={t('inbox.search')} className="flex-1 min-w-0 bg-transparent outline-none text-[13px]" />
         </label>
         <div className="flex flex-col gap-0.5 mt-3 pb-3 border-b border-[#E2E7E1] text-[13px]">
           {tabs.map(([k, lbl]) => (
@@ -127,20 +131,13 @@ export function InboxScreen() {
               {items.map((it) => (
                 <ListButton
                   key={`${it.kind}-${it.id}`}
-                  active={(it.kind === 'callback' ? selCallback : it.kind === 'unhandled' ? selEvent : selRequest) === it.id}
+                  active={(it.kind === 'request' ? selRequest : it.kind === 'callback' ? selCallback : selEvent) === it.id}
                   onClick={() => select(it)}
                   icon={SOURCE_ICON[it.source] ?? DEFAULT_ICON}
-                  title={[it.farmer_name ?? it.phone, it.village_name].filter(Boolean).join(' · ')}
-                  line2={[it.ref, e('source', it.source), it.kind === 'request' ? e('request_state', it.state) : null].filter(Boolean).join(' · ')}
-                  line3={[fmt.age(it.age_seconds), it.service_code ? <ServiceName key="s" code={it.service_code} /> : null]}
+                  title={it.service_code ? <ServiceName code={it.service_code} /> : e('source', it.source)}
+                  line2={it.village_name ?? '—'}
+                  line3={fmt.dateTime(it.received_at)}
                   chatPhone={it.phone}
-                  badges={
-                    <>
-                      {it.urgent && <StatusTag label={t('inbox.tab.urgent')} tone="red" />}
-                      {it.duplicate && <StatusTag label={t('inbox.duplicate')} tone="amber" />}
-                      {it.missing_fields.length > 0 && <StatusTag wrap label={`${t('inbox.missing')}: ${it.missing_fields.map((f) => e('field', f)).join(', ')}`} tone="amber" />}
-                    </>
-                  }
                 />
               ))}
               {list.data && items.length === 0 && <div className="py-6 text-center text-[12.5px] text-[#718077]">{t('common.none')}</div>}
@@ -167,10 +164,10 @@ export function InboxScreen() {
   );
 }
 
-function ListButton({ active, onClick, icon, title, line2, line3, badges, chatPhone }: {
+function ListButton({ active, onClick, icon, title, line2, line3, chatPhone }: {
   chatPhone?: string | null;
   active: boolean; onClick: () => void; icon: { icon: React.ComponentType<{ className?: string }>; cls: string };
-  title: React.ReactNode; line2: React.ReactNode; line3: React.ReactNode; badges?: React.ReactNode;
+  title: React.ReactNode; line2: React.ReactNode; line3: React.ReactNode;
 }) {
   const Icon = icon.icon;
   return (
@@ -189,8 +186,7 @@ function ListButton({ active, onClick, icon, title, line2, line3, badges, chatPh
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-semibold text-[#141E19] truncate pr-7">{title}</div>
           <div className="text-[11.5px] text-[#4E5D55] mt-0.5 truncate">{line2}</div>
-          <div className="text-[11.5px] text-[#718077] mt-0.5 truncate flex gap-1">{Array.isArray(line3) ? line3.filter(Boolean).map((x, i) => <span key={i}>{i > 0 && '· '}{x}</span>) : line3}</div>
-          {badges && <div className="flex flex-wrap gap-1 mt-1.5">{badges}</div>}
+          <div className="text-[11.5px] text-[#718077] mt-0.5 truncate">{line3}</div>
 
         </div>
       </div>
@@ -201,36 +197,35 @@ function ListButton({ active, onClick, icon, title, line2, line3, badges, chatPh
 
 function RequestPanels({ id }: { id: string }) {
   const req = useApi('/api/v1/requests/{request_id}', { path: { request_id: id } });
+  const [slotRequest, setSlotRequest] = useState<string | null>(null);
+  const showSlots = slotRequest === id && !!req.data && req.data.state !== 'converted';
   return (
     <>
-      <section className="xl:col-span-5 min-w-0 bg-white border border-[#E2E7E1] rounded-xl p-5 flex flex-col gap-4">
-        <QueryState q={req}>{req.data && <RequestDetail r={req.data} />}</QueryState>
+      <section className={`${showSlots ? 'xl:col-span-5' : 'xl:col-span-9'} min-w-0 bg-white border border-[#E2E7E1] rounded-xl p-5 flex flex-col gap-4`}>
+        <QueryState q={req}>{req.data && <RequestDetail key={id} r={req.data} onShowSlots={showSlots ? undefined : () => setSlotRequest(id)} />}</QueryState>
       </section>
-      <div className="xl:col-span-4 min-w-0 xl:sticky xl:top-[68px]">{req.data && <SlotPicker request={req.data} onDone={() => req.refetch()} />}</div>
+      {req.data && showSlots && (
+        <div className="xl:col-span-4 min-w-0 xl:sticky xl:top-[68px]"><SlotPicker key={id} request={req.data} onDone={() => req.refetch()} /></div>
+      )}
     </>
   );
 }
 
-function Conf({ v }: { v: number | undefined }) {
-  const { t } = useI18n();
-  const fmt = useFmt();
-  const settings = useApi('/api/v1/settings', {}, { staleTime: 300_000 });
-  if (v == null) return null;
-  const th = settings.data?.confidence_threshold;
-  const low = th != null && v < th;
-  return <span className={`ml-2 text-[11px] font-mono ${low ? 'text-[#B45309]' : 'text-[#166534]'}`} title={t('inbox.confidence')}>{fmt.pct(v)}</span>;
-}
-
-function RequestDetail({ r }: { r: S<'RequestOut'> }) {
+function RequestDetail({ r, onShowSlots }: { r: S<'RequestOut'>; onShowSlots?: (() => void) | undefined }) {
   const { t, e, pick } = useI18n();
   const fmt = useFmt();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState<null | 'reject' | 'merge' | 'ask'>(null);
   const patch = useApiMutation('patch', '/api/v1/requests/{request_id}', INV);
-  const media = useApi('/api/v1/media/url', { query: { key: r.media_key ?? '' } }, { enabled: !!r.media_key, staleTime: 240_000 });
-  const conf = r.confidence ?? {};
-  const field = r.suggested_fields.find((f) => f.id === r.field_id);
+  const booking = useApi('/api/v1/bookings/{booking_id}', { path: { booking_id: r.booking_id ?? '' } }, { enabled: !!r.booking_id }).data;
+  const machine = booking?.resources.filter((resource) => resource.kind !== 'operator').map((resource) => resource.name).join(' + ');
+  const village = booking?.village ?? r.village ?? r.farmer?.village;
+  const location = village ? pick(village.name, village.name_hi) : r.notes?.split(' | ').find((part) => part.startsWith('location: '))?.slice('location: '.length);
+  const requestedTime = r.notes?.match(/\b(?:(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*[ap]\.?m\.?)?|(?:0?[1-9]|1[0-2])\s*[ap]\.?m\.?)\b/i)?.[0];
+  const date = booking?.job_start ? fmt.date(booking.job_start) : fmt.date(r.preferred_from);
+  const dateRange = !booking?.job_start && r.preferred_from && r.preferred_to && r.preferred_to !== r.preferred_from
+    ? `${date} – ${fmt.date(r.preferred_to)}` : date;
   const open = r.state === 'needs_review' || r.state === 'ready' || r.state === 'clarification_requested';
 
   return (
@@ -239,49 +234,21 @@ function RequestDetail({ r }: { r: S<'RequestOut'> }) {
         <h2 className="text-[17px] font-semibold text-[#141E19]">{t('inbox.request', { v: r.ref })}</h2>
         <StatusTag label={e('request_state', r.state)} tone={r.state === 'ready' ? 'emerald' : r.state === 'needs_review' ? 'amber' : 'slate'} />
       </div>
-      <div className="text-[12px] text-[#718077] -mt-2">{e('source', r.source)} · {fmt.dateTime(r.received_at)}</div>
-
-      {(r.media_key || r.transcript) && (
-        <div className="border border-[#E2E7E1] rounded-xl p-4 space-y-3 bg-[#FAFBF9]">
-          <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#141E19]"><Mic className="w-4 h-4 text-[#166534]" />{t('inbox.voice')}</div>
-          {media.data?.url && <audio controls src={media.data.url} className="w-full" />}
-          {r.transcript && (
-            <div className="bg-white border border-[#E2E7E1] rounded-lg px-3.5 py-2.5">
-              <div className="text-[11px] text-[#718077] mb-1">{t('inbox.transcript')}</div>
-              <div className="text-[14px] text-[#141E19] leading-relaxed">{r.transcript}</div>
-            </div>
-          )}
-        </div>
-      )}
 
       {editing ? (
         <EditForm r={r} onClose={() => setEditing(false)} />
       ) : (
-        <div className="border border-[#E2E7E1] rounded-xl p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-            <span className="text-[#718077]">{t('inbox.from')}: <b className="text-[#141E19]">{r.farmer?.name ?? r.phone}</b>
-              {[r.farmer?.phone ?? r.phone, pick(r.village?.name ?? r.farmer?.village?.name, r.village?.name_hi ?? r.farmer?.village?.name_hi)].filter(Boolean).map((x) => ` · ${x}`)}</span>
-            <a href={`/chats?phone=${encodeURIComponent(r.farmer?.phone ?? r.phone ?? "")}`} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D6E9DC] text-[#166534] font-medium hover:bg-[#F0F7F2]"><MessageSquare className="w-3.5 h-3.5" />{t('chats.open')}</a>
-          </div>
-          <div className="bg-[#F0F7F2] border border-[#D6E9DC] rounded-lg px-3.5 py-3">
-            <div className="text-[11px] text-[#4E5D55] mb-1">{t('inbox.notes')}</div>
-            <div className="text-[14px] text-[#141E19] leading-relaxed">{r.notes || '—'}</div>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
-            <span><span className="text-[#718077]">{t('inbox.product')}: </span><b><ServiceName code={r.service_code} /></b><Conf v={conf.service} /></span>
-            {r.preferred_from && <span><span className="text-[#718077]">{t('inbox.field.preferred')}: </span><b>{fmt.date(r.preferred_from)}{r.preferred_to && r.preferred_to !== r.preferred_from ? ` – ${fmt.date(r.preferred_to)}` : ''}</b></span>}
-            {r.acres && <span><span className="text-[#718077]">{t('inbox.field.area')}: </span><b>{r.area_value ? `${fmt.num(r.area_value)} ${e('land_unit', r.area_unit)} · ` : field ? `${field.label} · ` : ''}{fmt.acres(r.acres)}</b></span>}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {r.missing_fields.length > 0 && <StatusTag wrap tone="amber" label={`${t('inbox.missing')}: ${r.missing_fields.map((f) => e('field', f)).join(', ')}`} />}
-            {r.duplicate_of_id && <StatusTag tone="amber" label={t('inbox.duplicate')} />}
-            {r.reject_reason && <StatusTag tone="red" label={r.reject_reason} />}
-          </div>
-        </div>
+        <dl className="grid grid-cols-2 gap-4 rounded-xl border border-[#E2E7E1] p-4 text-[14px]">
+          <div><dt className="text-[#718077]">{t('inbox.machine')}</dt><dd className="font-semibold">{machine || (r.service_code ? <ServiceName code={r.service_code} /> : '—')}</dd></div>
+          <div><dt className="text-[#718077]">{t('inbox.location')}</dt><dd className="font-semibold">{location || '—'}</dd></div>
+          <div><dt className="text-[#718077]">{t('b.date')}</dt><dd className="font-semibold">{dateRange}</dd></div>
+          <div><dt className="text-[#718077]">{t('inbox.time')}</dt><dd className="font-semibold">{booking?.job_start ? fmt.time(booking.job_start) : (requestedTime ?? '—')}</dd></div>
+        </dl>
       )}
 
       {open && !editing && (
         <div className="flex flex-wrap items-center gap-2">
+          {onShowSlots && <Button size="sm" onClick={onShowSlots}>{t('slots.find')}</Button>}
           <Button size="sm" onClick={() => setEditing(true)}><Pencil className="w-3.5 h-3.5" /> {t('inbox.edit')}</Button>
           {r.state === 'needs_review' && (
             <Button size="sm" disabled={patch.isPending} onClick={() => patch.mutate({ path: { request_id: r.id }, body: { mark_verified: true } }, { onError: toast.error })}>
@@ -446,12 +413,12 @@ function UnhandledPanel({ item }: { item: Item | undefined }) {
   return (
     <section className="xl:col-span-9 bg-white border border-[#E2E7E1] rounded-xl p-5 space-y-4 max-w-2xl">
       <div className="flex items-start justify-between gap-3">
-        <h2 className="text-[17px] font-semibold text-[#141E19]">{e('source', item.source)} · {item.farmer_name ?? item.phone}</h2>
+        <h2 className="text-[17px] font-semibold text-[#141E19]">{e('source', item.source)}</h2>
         {item.phone && <a href={`/chats?phone=${encodeURIComponent(item.phone)}`} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D6E9DC] text-[12.5px] font-medium text-[#166534] hover:bg-[#F0F7F2]"><MessageSquare className="w-3.5 h-3.5" />{t('chats.open')}</a>}
       </div>
       <dl className="grid grid-cols-3 gap-2 text-[13px]">
-        <dt className="text-[#718077]">{t('inbox.phone')}</dt><dd className="col-span-2 font-mono">{item.phone}</dd>
-        <dt className="text-[#718077]">{t('queue.received')}</dt><dd className="col-span-2">{fmt.dateTime(item.received_at)} · {fmt.age(item.age_seconds)}</dd>
+        <dt className="text-[#718077]">{t('inbox.location')}</dt><dd className="col-span-2">{item.village_name ?? '—'}</dd>
+        <dt className="text-[#718077]">{t('queue.received')}</dt><dd className="col-span-2">{fmt.date(item.received_at)} · {fmt.time(item.received_at)}</dd>
       </dl>
     </section>
   );

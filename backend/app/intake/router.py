@@ -36,9 +36,11 @@ async def inbox(village_id: uuid.UUID | None = None, service_code: ServiceCode |
                 source: InboundSource | None = None, state: RequestState | None = None, urgent: bool | None = None,
                 cursor: str | None = None, limit: int = Query(50, le=200), q: str | None = Query(None, max_length=80),
                 order: str = Query("newest", pattern="^(newest|oldest)$"),
+                include_activity: bool = Query(False, description="Include converted requests and WhatsApp messages without a request or callback."),
                 db: AsyncSession = Depends(get_db), _=Depends(STAFF_DEP)):
     items, nxt = await service.inbox_page(db, village_id=village_id, service_code=service_code, source=source, state=state,
-                                          urgent=urgent, cursor=cursor, limit=limit, q=q, newest_first=order == "newest")
+                                          urgent=urgent, cursor=cursor, limit=limit, q=q, newest_first=order == "newest",
+                                          include_activity=include_activity)
     return {"items": items, "next_cursor": nxt}
 
 

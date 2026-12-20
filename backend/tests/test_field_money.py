@@ -1,13 +1,18 @@
 from datetime import timedelta
 from decimal import Decimal
+from uuid import UUID
 
 from sqlalchemy import select, text
 
-from app.billing.models import WageRule
+from app.billing.models import Invoice, WageRule
+from app.billing.public import bill as public_bill, render_html
+from app.billing.service import auto_invoice
+from app.core.config import settings
 from app.core.enums import ResourceKind as RK, Role
 from app.core.timeutil import ist_today, utcnow
 from app.fleet.models import Resource, Compatibility
 from app.intake.models import Request
+from app.jobs.models import Job
 from app.maintenance.models import ServicePlan
 from app.tools.models import ToolCheckout
 from app.worker.__main__ import run_one
@@ -425,6 +430,61 @@ async def test_at22_payment_allocated_oldest_invoice_first_and_reconciles(owner_
     assert over.status_code == 422
     adv = await client.post("/api/v1/payments", headers=mgr, json={"farmer_id": farmer, "method": "cash", "amount_paise": 500000})
     assert adv.json()["unallocated_paise"] == 200000 and adv.json()["balance_after_paise"] == -200000
+
+
+async def test_invoices_sort_numerically_and_payment_can_target_newer_bill(owner_db, client):
+    db = owner_db
+    w = await world(db)
+    headers = fx.auth(w.mgr)
+    booking, first_job, _ = await done_job(client, db, w, start="08:00", phone="+919826000777")
+    first = await invoice(client, w, first_job)
+    _, second_job, _ = await done_job(client, db, w, start="14:00", phone="+919826000777")
+    second = await invoice(client, w, second_job)
+    (await db.get(Invoice, UUID(first["id"]))).number = "INV-9"
+    (await db.get(Invoice, UUID(second["id"]))).number = "INV-10"
+    await db.commit()
+
+    farmer = booking["farmer"]["id"]
+    params = {"farmer_id": farmer, "limit": 1}
+    first_page = await client.get("/api/v1/invoices", headers=headers, params=params)
+    assert first_page.status_code == 200
+    assert [row["number"] for row in first_page.json()["items"]] == ["INV-10"]
+    next_page = await client.get("/api/v1/invoices", headers=headers, params={**params, "cursor": first_page.json()["next_cursor"]})
+    assert next_page.status_code == 200
+    assert [row["number"] for row in next_page.json()["items"]] == ["INV-9"]
+    assert next_page.json()["next_cursor"] is None
+    statement = await client.get(f"/api/v1/farmers/{farmer}/statement", headers=headers)
+    token = statement.json()["bill_url"].rsplit("/", 1)[-1]
+    html = render_html(await public_bill(db, token))
+    assert html.count("<section>") == 2
+    assert html.index("<h2>INV-10") < html.index("<h2>INV-9")
+
+    payment = await client.post("/api/v1/payments", headers=headers, json={
+        "farmer_id": farmer, "method": "cash", "amount_paise": 10000,
+        "allocations": [{"invoice_id": second["id"], "amount_paise": 10000}],
+    })
+    assert payment.status_code == 201
+    assert [(row["invoice_number"], row["amount_paise"]) for row in payment.json()["allocations"]] == [("INV-10", 10000)]
+    assert (await client.get(f"/api/v1/invoices/{first['id']}", headers=headers)).json()["paid_paise"] == 0
+
+
+async def test_auto_invoice_helper_bills_verified_job_and_queues_payment_request(owner_db, client, monkeypatch):
+    monkeypatch.setattr(settings, "auto_invoice", True)
+    db = owner_db
+    w = await world(db)
+    booking, job_id, _ = await done_job(client, db, w, m0="10.0", m1="14.0")
+    job = await db.get(Job, UUID(str(job_id)))
+    assert await auto_invoice(db, w.mgr, job) is not None
+    await db.commit()
+    bills = await client.get("/api/v1/invoices", headers=fx.auth(w.mgr), params={"farmer_id": booking["farmer"]["id"]})
+    assert bills.status_code == 200
+    [bill] = bills.json()["items"]
+    assert bill["total_paise"] == 400000
+    assert str(job_id) == bill["lines"][0]["job_id"]
+    assert await count(
+        db, "SELECT count(*) FROM outbox_message WHERE template = 'completed_bill' AND dedupe_key = :key",
+        key=f"completed_bill:{bill['id']}",
+    ) == 1
 
 
 async def test_at23_correcting_a_payment_is_a_reversal_original_untouched(owner_db, client):

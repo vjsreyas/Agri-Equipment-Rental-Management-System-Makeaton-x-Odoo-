@@ -255,6 +255,9 @@ async def test_inbox_orders_by_original_receipt_and_removes_mock(owner_db, clien
     newest = (await client.get("/api/v1/inbox", headers=fx.auth(mgr))).json()["items"]
     assert [i["kind"] for i in newest] == ["callback", "request", "request"] and newest[2]["id"] == str(old.id)
     assert len((await client.get("/api/v1/inbox?q=Farmer", headers=fx.auth(mgr))).json()["items"]) == 2
+    found = await client.get("/api/v1/inbox", headers=fx.auth(mgr), params={"q": "6077777"})
+    assert found.status_code == 200
+    assert [item["kind"] for item in found.json()["items"]] == ["callback"]
     resp = await client.get("/api/v1/inbox?order=oldest", headers=fx.auth(mgr))
     assert "x-mock" not in resp.headers
     items = resp.json()["items"]

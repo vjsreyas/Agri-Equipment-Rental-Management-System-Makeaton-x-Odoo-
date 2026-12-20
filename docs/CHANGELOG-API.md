@@ -46,3 +46,13 @@ Rule: add, never rename/remove a published field. Breaking changes are logged he
 
 ## Feedback
 - New: `GET/POST /feedback`, `PATCH /feedback/{id}`, `POST /feedback/request`, `GET /feedback/insights`; settings `feedback_delay_minutes`; templates `feedback_request`, `feedback_thanks`.
+
+## Sessions, inbox and daily billing (2026-12-20)
+
+- New authenticated routes: `POST /auth/logout`, `POST /auth/logout-all`, `POST /auth/change-password` (operators change their PIN), and `POST /auth/stream-ticket`.
+- `MeOut.must_change_password` indicates when the account must change its password. `RefreshIn.refresh_token` is optional in cookie mode.
+- SSE clients using a query parameter must now pass a short-lived `ticket` from `/auth/stream-ticket`. Bearer header authentication remains available.
+- `GET /inbox` accepts search `q` and `order=newest|oldest` (default `newest`).
+- `GET /inbox?include_activity=true` includes converted requests and standalone WhatsApp activity (`kind: "message"`).
+- `GET /invoices` returns invoice numbers in descending numeric order.
+- `PublicBillOut.invoices` provides per-invoice totals, balances and UPI payloads. `PublicBillLine.invoice_number` identifies the invoice that owns each line.

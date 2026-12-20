@@ -33,7 +33,13 @@ export function useLiveUpdates(channels: Channel[]): 'live' | 'connecting' | 'of
       if (dead) return;
       setState('connecting');
       try {
-        if (!(await ensureAccess())) { setState('off'); return; }
+        const access = await ensureAccess();
+        if (dead) return;
+        if (!access) {
+          if (hasSession(getRealm())) retry(5000);
+          else setState('off');
+          return;
+        }
         // A 60-second one-time ticket goes in the URL, never the access token.
         const { ticket } = await api.post('/api/v1/auth/stream-ticket');
         if (dead) return;
@@ -42,7 +48,10 @@ export function useLiveUpdates(channels: Channel[]): 'live' | 'connecting' | 'of
         qs.append('ticket', ticket);
         const src = new EventSource(`${API_ORIGIN}${P}/stream?${qs}`);
         es = src;
-        src.onopen = () => setState('live');
+        src.onopen = () => {
+          setState('live');
+          invalidateByPrefix(qc, key.split(',').flatMap((channel) => INVALIDATES[channel] ?? []));
+        };
         const handler = (ev: MessageEvent) => {
           let ch = ev.type;
           try { ch = (JSON.parse(ev.data) as S<'SseEvent'>).channel ?? ch; } catch { /* keep the event name */ }

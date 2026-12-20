@@ -9,7 +9,7 @@ The demo follows the problem statement's own storyline: 6 scenes, in order. In e
 ```bash
 make up PROFILE=dev        # db, minio, api, worker, ngrok (public URL used for bill and queue links)
 make seed                  # 200 farmers, 40 villages, real fleet, season history, live bookings
-cd frontend && npm run dev # http://localhost:5173
+cd frontend && npm start   # http://localhost:5173
 ```
 
 **Screens to arrange:**
@@ -36,7 +36,7 @@ cd frontend && npm run dev # http://localhost:5173
 **Say:** "Requests come by calls, missed calls and voice notes, and they get forgotten. Here, none are lost."
 
 1. **Voice note.** From Phone B, send a Hindi voice note: *"Mujhe kal seed drill chahiye, 12 bigha, soybean ke liye"* ("I need a seed drill tomorrow, 12 bigha, for soybean").
-   - On the laptop, the **Inbox** updates live: transcript, extracted machine, area, date and confidence.
+   - On the laptop, open **Inbox → All** to see the incoming message and the request summary with machine, location, date and time. The full transcript is in **Chats**.
    - **Bigha to acres** uses the Indore factor (0.625), so 12 bigha is 7.5 acres, saved once.
    - The booking happens automatically, and Phone B receives the **Hindi confirmation** with operator, time and estimated cost.
 2. **Fully booked day.** Send another request for a busy day. The farmer gets **numbered slot options**, replies `2`, and is booked. Say: "No typing skill needed."
@@ -79,8 +79,9 @@ On **Phone A** (operator PWA), open today's job:
 4. **Meter end**, with a photo. **Area:** 3 acres, plus a photo of the finished field.
 5. **End work**, then **Send OTP**. Phone B receives a 4-digit code. Type it in to confirm the job. *(Also show "Refuse", which opens a dispute.)*
 6. **Offline:** turn on airplane mode before a step. The step is queued and syncs when you turn the network back on.
-7. On the laptop, open **Jobs → this job card**: evidence photos, timeline, and downtime. The manager marks the downtime **non-billable**, then clicks **Invoice**. The bill uses meter hours minus the stuck hour (for example, 5 h − 1 h = 4 h × ₹1,000 = ₹4,000).
+7. On the laptop, open **Jobs → this job card** for evidence photos, the timeline and downtime. As owner, mark the downtime **non-billable**, then create the invoice for the verified job. The invoice uses the approved billable hours (for example, 5 h − 1 h = 4 h × ₹1,000 = ₹4,000).
 8. Phone B receives the **bill link**. Open it: Hindi bill, "no GST", UPI QR, "pay cash to operator", PDF.
+9. On the same job card, click **Request WhatsApp feedback**. Once Phone B receives the request, reply with a Hindi voice note starting with a rating, for example, *"4, kaam achha tha, lekin operator der se aaya."* Open **Feedback → Responses** to play the recording and show the transcript, then open **Insights** to show the issues reported. Use **Add feedback** to record a phone call.
 
 **Points covered:** meter readings, area, photo, farmer confirms on screen, bill follows from the record, stuck hour.
 **Diesel:** say "the diesel log is being reinstated" (see the audit), or skip it.
@@ -111,7 +112,7 @@ On **Phone A** (operator PWA), open today's job:
 Switch to the **owner** tab.
 1. **Analytics → Fleet:** income, running cost (wages, maintenance, other) and contribution **per machine**, utilisation % with how it is calculated, idle days, and EMI. Toggle **today / week / season**.
 2. **Collections:** earned vs collected, ageing buckets, **money owed by village**.
-3. **Khata:** a farmer with "pay after mandi" terms. **Record payment** (UPI with reference). The payment is allocated to the oldest invoice first, and the farmer gets a Hindi receipt. **Reminders** tab: the dues reminder log.
+3. **Khata:** select a farmer with "pay after mandi" terms. In **Record payment**, select an outstanding bill and enter the UPI amount and reference. The farmer gets a Hindi receipt. Open **Reminders** for the dues reminder log.
 4. **Season** tab: EMIs (next due date, overdue) and the **40% subsidy claim** workflow (move it a step forward).
 5. **Payroll:** each operator's hours, overtime and amount for the period.
 6. **Share:** a snapshot link is sent to the owner's WhatsApp. Open it on a phone: read-only, no login. Then click **CSV export**.

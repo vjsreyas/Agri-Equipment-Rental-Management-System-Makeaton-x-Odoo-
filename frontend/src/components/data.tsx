@@ -8,9 +8,10 @@ import { Button } from './ui';
 type ListPath = { [P in PathsFor<'get'>]: ResponseOf<P, 'get'> extends { items: unknown[]; next_cursor?: unknown } ? P : never }[PathsFor<'get'>];
 type ItemOf<P extends ListPath> = ResponseOf<P, 'get'> extends { items: (infer I)[] } ? I : never;
 
-export function usePaged<P extends ListPath>(p: P, query: QueryOf<P, 'get'> | Record<string, unknown> = {}, limit = 50) {
+export function usePaged<P extends ListPath>(p: P, query: QueryOf<P, 'get'> | Record<string, unknown> = {}, limit = 50, enabled = true) {
   const q = useInfiniteQuery<{ items: ItemOf<P>[]; next_cursor?: string | null }, ApiError>({
     queryKey: [p, null, { ...query, limit }],
+    enabled,
     initialPageParam: '',
     queryFn: ({ pageParam, signal }) =>
       api.get(p, { query: { ...query, limit, cursor: pageParam || undefined }, signal } as unknown as CallOpts<P, 'get'>) as never,

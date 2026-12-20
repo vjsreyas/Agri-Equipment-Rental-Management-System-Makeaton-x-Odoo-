@@ -1,6 +1,8 @@
 # SSE events
 
-Endpoint: `GET /api/v1/stream?channels=<c>&channels=<c>&access_token=<jwt>`. Operators only receive `jobs`.
+Request a 60-second ticket with authenticated `POST /api/v1/auth/stream-ticket`, then open
+`GET /api/v1/stream?channels=<c>&channels=<c>&ticket=<ticket>`. Request a fresh ticket on reconnect.
+Clients that can send an Authorization header can authenticate with a bearer access token instead. Operators only receive `jobs`.
 Wire format: `event: <channel>` + `data: {"channel","type","entity","id","data"}`. Keepalive comment every 15 s; `retry: 3000`.
 Events are hints – refetch the entity. `data` keys listed are always present.
 

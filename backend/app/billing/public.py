@@ -110,17 +110,31 @@ async def bill(db, token: str) -> dict:
 
 def render_html(b: dict) -> str:
     e = html.escape
-    rows = "".join(
-        f"<tr><td>{x['date']:%d/%m/%Y}</td><td>{e(x['service_hi'])}<br><small>{e(x['service_en'])}</small></td>"
-        f"<td class=n>{Decimal(x['qty']).normalize():f} {e(x['unit_hi'])}</td><td class=n>₹{inr(x['rate_paise'])}</td>"
-        f"<td class=n>₹{inr(x['amount_paise'])}</td></tr>" for x in b["lines"])
+    rows_by_invoice: dict[str, list[str]] = {}
+    for x in b["lines"]:
+        rows_by_invoice.setdefault(x["invoice_number"], []).append(
+            f"<tr><td>{x['date']:%d/%m/%Y}</td><td>{e(x['service_hi'])}<br><small>{e(x['service_en'])}</small></td>"
+            f"<td class=n>{Decimal(x['qty']).normalize():f} {e(x['unit_hi'])}</td><td class=n>₹{inr(x['rate_paise'])}</td>"
+            f"<td class=n>₹{inr(x['amount_paise'])}</td></tr>"
+        )
+    sections = []
+    for invoice in b["invoices"]:
+        number = invoice["number"]
+        rows = "".join(rows_by_invoice.get(number, []))
+        sections.append(f"""<section>
+<h2>{e(number)} <small>· {invoice['date']:%d/%m/%Y}</small></h2>
+<table><thead><tr><th>तारीख</th><th>सेवा</th><th class=n>मात्रा</th><th class=n>दर</th><th class=n>राशि</th></tr></thead>
+<tbody>{rows}</tbody></table>
+<p>कुल ₹{inr(invoice['total_paise'])} · जमा ₹{inr(invoice['paid_paise'])} · <b>बकाया ₹{inr(max(invoice['balance_paise'], 0))}</b></p>
+</section>""")
     pays = "".join(f"<tr><td>{x['date']:%d/%m/%Y}</td><td>{e(x['method'].upper())}</td><td class=n>₹{inr(x['amount_paise'])}</td></tr>" for x in b["payments"])
     return f"""<!doctype html><html lang="hi"><head><meta charset="utf-8"><style>
 body{{font-family:'Noto Sans Devanagari','Lohit Devanagari','DejaVu Sans',sans-serif;font-size:13px;color:#111;margin:24px}}
 h1{{font-size:20px;margin:0}} table{{width:100%;border-collapse:collapse;margin:12px 0}} th,td{{border-bottom:1px solid #ccc;padding:6px;text-align:left}}
+h2{{font-size:16px;color:#17452c;margin:0;break-after:avoid}} section{{border-top:1px solid #b7cfbf;padding-top:12px;margin-top:18px}}
 .n{{text-align:right}} .tot td{{font-weight:bold;font-size:15px}} small{{color:#555}}</style></head><body>
 <h1>धरती एग्री रेंटल्स - बिल</h1><p>{e(b['farmer_name'])} · {e(b['village'] or '')} · {e(b['phone_masked'])}</p>
-<table><tr><th>तारीख</th><th>सेवा</th><th class=n>मात्रा</th><th class=n>दर</th><th class=n>राशि</th></tr>{rows}</table>
+{''.join(sections)}
 <table class=tot><tr><td>कुल</td><td class=n>₹{inr(b['total_paise'])}</td></tr><tr><td>जमा</td><td class=n>₹{inr(b['paid_paise'])}</td></tr>
 <tr><td>बकाया</td><td class=n>₹{inr(max(b['balance_paise'], 0))}</td></tr></table>
 {('<h3>भुगतान</h3><table>' + pays + '</table>') if pays else ''}

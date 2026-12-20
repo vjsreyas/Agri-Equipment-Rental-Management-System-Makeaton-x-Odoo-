@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { MessageCircle, Mic, PhoneCall, Star } from 'lucide-react';
 import type { S } from '../../api/client';
 import { useApi, useApiMutation } from '../../api/hooks';
@@ -7,7 +7,7 @@ import { Field, FarmerPicker, Tabs, usePaged, useVillages } from '../../componen
 import { Input, QueryState, Select, Textarea, useToast } from '../../components/kit';
 import { Button, Drawer, EmptyState, KpiCard, PageHeader, Panel, StatusTag, type Tone } from '../../components/ui';
 import { useI18n } from '../../i18n';
-import type { DictKey } from '../../i18n';
+import type { DictKey } from '../../i18n/dict';
 import { useFmt } from '../../lib/format';
 
 type Tab = 'responses' | 'insights' | 'add';

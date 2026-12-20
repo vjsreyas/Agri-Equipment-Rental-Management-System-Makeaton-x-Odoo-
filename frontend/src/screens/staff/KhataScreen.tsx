@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { S } from '../../api/client';
 import { useApi, useApiMutation } from '../../api/hooks';
 import { villageName } from '../../api/shared';
-import { Field, FarmerPicker, Tabs, rupeesToPaise, useVillages } from '../../components/data';
+import { Field, FarmerPicker, Tabs, rupeesToPaise, usePaged, useVillages } from '../../components/data';
 import { Input, Select, useToast } from '../../components/kit';
 import { Button, EmptyState, KpiCard, Modal, PageHeader, Panel, SidePane, StatusTag } from '../../components/ui';
 import { PagedList, usePane } from '../../components/L5Parts';
@@ -149,11 +149,32 @@ function PaymentForm({ farmer: f0, onClose }: { farmer?: string | undefined; onC
   const toast = useToast();
   const enums = useApi('/api/v1/meta/enums', {}, { staleTime: Infinity });
   const [farmer, setFarmer] = useState(f0 ?? '');
+  const [invoiceId, setInvoiceId] = useState('');
   const [method, setMethod] = useState<S<'PaymentMethod'> | ''>('');
   const [amt, setAmt] = useState('');
   const [ref, setRef] = useState('');
   const [done, setDone] = useState<S<'PaymentOut'> | null>(null);
+  const invoices = usePaged('/api/v1/invoices', { farmer_id: farmer, state: 'posted' }, 50, !!farmer && !done);
+  const openInvoices = invoices.items.filter((invoice) => invoice.balance_paise > 0);
+  const selectedInvoice = openInvoices.find((invoice) => invoice.id === invoiceId);
+  const amount = rupeesToPaise(amt);
+  const exceedsBalance = !!selectedInvoice && amount > selectedInvoice.balance_paise;
   const m = useApiMutation('post', '/api/v1/payments', ['/api/v1/khata', '/api/v1/payments', '/api/v1/invoices', '/api/v1/farmers']);
+  const canSubmit = !!(farmer && method && Number.isSafeInteger(amount) && amount > 0 && !exceedsBalance &&
+    (!invoiceId || selectedInvoice) && (method !== 'upi' || ref.trim()) && !m.isPending);
+  const submit = () => {
+    if (!canSubmit || !method) return;
+    m.mutate({ body: {
+      farmer_id: farmer,
+      method,
+      amount_paise: amount,
+      ...(method === 'upi' ? { upi_ref: ref.trim() } : {}),
+      ...(selectedInvoice ? { allocations: [{ invoice_id: selectedInvoice.id, amount_paise: amount }] } : {}),
+    } }, {
+      onSuccess: setDone,
+      onError: (error) => { toast.error(error); if (selectedInvoice) void invoices.refetch(); },
+    });
+  };
   return (
     <Modal open title={t('khata.record')} onClose={onClose}>
       {done ? (
@@ -165,7 +186,21 @@ function PaymentForm({ farmer: f0, onClose }: { farmer?: string | undefined; onC
         </div>
       ) : (
         <div className="space-y-3">
-          {!f0 && <Field label={t('b.farmer')}><FarmerPicker value={farmer} onChange={setFarmer} /></Field>}
+          {!f0 && <Field label={t('b.farmer')}><FarmerPicker value={farmer} onChange={(id) => { setFarmer(id); setInvoiceId(''); }} /></Field>}
+          {farmer && <QueryState q={invoices}>
+            <Field label={t('khata.allocated')}>
+              <Select value={invoiceId} onChange={(event) => setInvoiceId(event.target.value)}>
+                <option value="">{t('khata.oldestFirst')}</option>
+                {invoiceId && !selectedInvoice && <option value={invoiceId} disabled>{t('khata.billUnavailable')}</option>}
+                {openInvoices.map((invoice) => (
+                  <option key={invoice.id} value={invoice.id}>
+                    {invoice.number} · {fmt.date(invoice.issued_at)} · {fmt.money(invoice.balance_paise)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {invoices.hasNextPage && <Button size="sm" disabled={invoices.isFetchingNextPage} onClick={() => void invoices.fetchNextPage()}>{t('common.more')}</Button>}
+          </QueryState>}
           <Field label={t('khata.method')}>
             <Select value={method} onChange={(ev) => setMethod(ev.target.value as S<'PaymentMethod'>)}>
               <option value="" />
@@ -173,8 +208,9 @@ function PaymentForm({ farmer: f0, onClose }: { farmer?: string | undefined; onC
             </Select>
           </Field>
           <Field label={t('b.amount')}><Input inputMode="decimal" value={amt} onChange={(ev) => setAmt(ev.target.value)} /></Field>
+          {exceedsBalance && <p role="alert" className="text-sm text-red-700">{t('khata.exceedsBill')}</p>}
           {method === 'upi' && <Field label={t('khata.upiRef')}><Input value={ref} onChange={(ev) => setRef(ev.target.value)} /></Field>}
-          <Button variant="primary" disabled={!farmer || !method || !amt || m.isPending} onClick={() => m.mutate({ body: { farmer_id: farmer, method: method as S<'PaymentMethod'>, amount_paise: rupeesToPaise(amt), ...(ref ? { upi_ref: ref } : {}) } }, { onSuccess: setDone, onError: toast.error })}>{t('b.save')}</Button>
+          <Button variant="primary" disabled={!canSubmit} onClick={submit}>{t('b.save')}</Button>
         </div>
       )}
     </Modal>

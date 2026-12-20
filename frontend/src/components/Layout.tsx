@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { CommandPalette } from './CommandPalette';
-import { ChangePassword, SecurityGate } from './SecurityGate';
+import { SecurityGate } from './SecurityGate';
 import {
   Activity, BarChart3, BookOpen, CalendarRange, ChevronDown, ClipboardCheck, Home, Inbox,
-  ListOrdered, KeyRound, LogOut, MessageSquareHeart, Wallet, Receipt, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, Settings, Tractor, Users, X,
+  ListOrdered, LogOut, MessageSquareHeart, Wallet, Receipt, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, Settings, Tractor, Users, X,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
@@ -49,7 +49,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [cmd, setCmd] = useState(false);
-  const [pw, setPw] = useState(false);
   const live = useLiveUpdates(['inbox', 'board', 'queue', 'jobs', 'tools', 'fleet']);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -171,9 +170,6 @@ export function Layout({ children }: { children: ReactNode }) {
               {menuOpen && (
                 <div className="absolute right-0 mt-1.5 w-56 bg-white border border-[#E5E7EB] rounded-lg shadow-lg py-1 z-50">
                   <div className="px-3.5 py-2 text-[12px] text-[#6B7280] border-b border-[#F3F4F6] truncate">{me?.email ?? me?.phone} · {me?.role}</div>
-                  <button type="button" onClick={() => { setMenuOpen(false); setPw(true); }} className="w-full px-3.5 py-2 text-left text-[12.5px] hover:bg-[#F9FAFB] flex items-center gap-2">
-                    <KeyRound className="w-4 h-4 text-[#17452C]" /> {t('sec.change.menu')}
-                  </button>
                   <button type="button" onClick={() => { logout(); nav('/login'); }} className="w-full px-3.5 py-2 text-left text-[12.5px] hover:bg-[#F9FAFB] flex items-center gap-2">
                     <LogOut className="w-4 h-4 text-[#17452C]" /> {t('common.signout')}
                   </button>
@@ -185,7 +181,6 @@ export function Layout({ children }: { children: ReactNode }) {
         <main className="flex-1 min-w-0 bg-[#F9FAFB] p-4 lg:p-6 w-full"><div className="max-w-[1500px] mx-auto"><SecurityGate>{children}</SecurityGate></div></main>
       </div>
       <CommandPalette open={cmd} onClose={() => setCmd(false)} items={all} />
-      {pw && <ChangePassword onClose={() => setPw(false)} />}
     </div>
   );
 }

@@ -27,7 +27,8 @@ On 401 call `POST /auth/refresh {refresh_token}`. `GET /me` returns `role` + `pe
 - **Mocks:** routes not built yet return realistic fixture data with response header `X-Mock: true` (and `x-mock: true` in OpenAPI). Shapes are final.
 
 ## Live updates (SSE)
-`GET /stream?channels=inbox&channels=board&access_token=<jwt>` (EventSource can't set headers, so the token goes in the query).
+For browser EventSource, call authenticated `POST /auth/stream-ticket` and open `GET /stream?channels=inbox&channels=board&ticket=<ticket>`.
+Get a fresh ticket on reconnect. Tickets expire after 60 seconds.
 Each message: `event: <channel>` and `data: {channel, type, entity, id, data}`. Event types: docs/EVENTS.md. Treat events as "refetch this entity".
 
 ## Uploads

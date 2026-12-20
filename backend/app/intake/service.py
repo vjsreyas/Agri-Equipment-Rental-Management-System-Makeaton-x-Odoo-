@@ -525,7 +525,7 @@ def _urgent(pref, received: datetime) -> bool:
 
 async def inbox_page(db, *, village_id=None, service_code=None, source=None, state=None, urgent=None,
                      cursor: str | None = None, limit: int = 50, q: str | None = None,
-                     newest_first: bool = True) -> tuple[list[dict], str | None]:
+                     newest_first: bool = True, include_activity: bool = False) -> tuple[list[dict], str | None]:
     from sqlalchemy import and_, or_
     from app.core.pagination import decode, encode
     now = utcnow()
@@ -551,7 +551,10 @@ async def inbox_page(db, *, village_id=None, service_code=None, source=None, sta
     if state:
         rq = rq.where(Request.state == state)
     else:
-        rq = rq.where(Request.state.in_([RequestState.needs_review, RequestState.ready, RequestState.clarification_requested]))
+        states = [RequestState.needs_review, RequestState.ready, RequestState.clarification_requested]
+        if include_activity:
+            states.append(RequestState.converted)
+        rq = rq.where(Request.state.in_(states))
     for col, val in ((Request.village_id, village_id), (Request.service_code, service_code), (Request.source, source)):
         if val:
             rq = rq.where(col == val)
@@ -592,21 +595,40 @@ async def inbox_page(db, *, village_id=None, service_code=None, source=None, sta
                 "received_at": at, "age_seconds": int((now - at).total_seconds()), "farmer_name": f.name if f else None, "village_name": None,
                 "phone": cb.phone, "service_code": None, "preferred_from": None, "min_confidence": None, "missing_fields": [],
                 "duplicate": False, "callback_status": "open", "state": "open", "urgent": u}))
-        uq = select(InboundEvent).where(InboundEvent.status.in_([InboundStatus.unhandled, InboundStatus.failed]),
-                                        *after(InboundEvent.received_at, InboundEvent.id))
+        unhandled = InboundEvent.status.in_([InboundStatus.unhandled, InboundStatus.failed])
+        event_filter = unhandled
+        if include_activity:
+            event_filter = or_(unhandled, InboundEvent.source.in_([InboundSource.whatsapp_text, InboundSource.whatsapp_voice]))
+        uq = (
+            select(InboundEvent, Farmer.name, Village.name)
+            .outerjoin(Farmer, Farmer.phone == InboundEvent.phone)
+            .outerjoin(Village, Village.id == Farmer.village_id)
+            .where(event_filter, *after(InboundEvent.received_at, InboundEvent.id))
+        )
+        if include_activity:
+            uq = uq.where(
+                ~select(Request.id).where(Request.event_id == InboundEvent.id, Request.parent_request_id.is_(None)).exists(),
+                ~select(CallbackTask.id).where(CallbackTask.event_id == InboundEvent.id, CallbackTask.done_at.is_(None)).exists(),
+            )
         if source:
             uq = uq.where(InboundEvent.source == source)
         if like:
-            uq = uq.where(or_(InboundEvent.phone.ilike(like), InboundEvent.transcript.ilike(like)))
-        for ev in (await db.execute(uq.order_by(*order(InboundEvent.received_at, InboundEvent.id)).limit(limit + 1))).scalars():
+            uq = uq.where(or_(InboundEvent.phone.ilike(like), InboundEvent.transcript.ilike(like), Farmer.name.ilike(like),
+                              Village.name.ilike(like), Village.name_hi.ilike(like),
+                              InboundEvent.payload["text"]["body"].as_string().ilike(like)))
+        if urgent is not None:
+            overdue = InboundEvent.received_at < now - timedelta(hours=2)
+            uq = uq.where(overdue if urgent else ~overdue)
+        for ev, farmer_name, village_name in (await db.execute(
+            uq.order_by(*order(InboundEvent.received_at, InboundEvent.id)).limit(limit + 1)
+        )).all():
             u = utcnow() - ev.received_at > timedelta(hours=2)
-            if urgent is not None and u != urgent:
-                continue
+            kind = "unhandled" if ev.status in {InboundStatus.unhandled, InboundStatus.failed} else "message"
             items.append((ev.received_at, str(ev.id), {
-                "kind": "unhandled", "id": ev.id, "event_id": ev.id, "ref": None, "source": ev.source, "received_at": ev.received_at,
-                "age_seconds": int((now - ev.received_at).total_seconds()), "farmer_name": None, "village_name": None, "phone": ev.phone,
+                "kind": kind, "id": ev.id, "event_id": ev.id, "ref": None, "source": ev.source, "received_at": ev.received_at,
+                "age_seconds": int((now - ev.received_at).total_seconds()), "farmer_name": farmer_name, "village_name": village_name, "phone": ev.phone,
                 "service_code": None, "preferred_from": None, "min_confidence": None, "missing_fields": [], "duplicate": False,
-                "callback_status": None, "state": "unhandled", "urgent": u}))
+                "callback_status": None, "state": ev.status.value if kind == "message" else "unhandled", "urgent": u}))
     items.sort(key=lambda t: (t[0], t[1]), reverse=newest_first)
     nxt = None
     if len(items) > limit:
