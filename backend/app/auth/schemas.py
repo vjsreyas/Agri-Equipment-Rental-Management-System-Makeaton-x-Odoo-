@@ -9,20 +9,20 @@ ME = {"id": ID_USER, "name": "Meena Sharma", "phone": "+919000000002", "email": 
 
 
 class LoginIn(Schema):
-    model_config = ex({"username": "manager@dharti.local", "password": "manager123"})
+    model_config = ex({"username": "manager@example.com", "password": "correct-horse-battery"})
     username: str = F("Email or phone of a staff user.")
     password: str = F("Password.")
 
 
 class OperatorLoginIn(Schema):
-    model_config = ex({"phone": "+919000000101", "pin": "1234"})
+    model_config = ex({"phone": "+919000000101", "pin": "4821"})
     phone: str = F("Operator phone (E.164).")
     pin: str = F("4-digit PIN.", min_length=4, max_length=6)
 
 
 class RefreshIn(Schema):
     model_config = ex({"refresh_token": "eyJhbGciOiJIUzI1NiJ9.refresh"})
-    refresh_token: str = F("Refresh token from login.")
+    refresh_token: str | None = O("Refresh token from login. Browsers send none: the HttpOnly session cookie is used instead.")
 
 
 class MeOut(Schema):
@@ -35,6 +35,19 @@ class MeOut(Schema):
     permissions: list[Permission] = F("Effective permissions for UI gating (API enforces them too).")
     resource_id: UUID | None = O("Operator resource id (operators only).")
     language: str = F("Preferred UI language: 'en' or 'hi'.")
+    must_change_password: bool = O("True while the account still uses a weak or default password; the UI forces a change.", False)
+
+
+class ChangePasswordIn(Schema):
+    model_config = ex({"current_password": "old secret", "new_password": "a-much-longer-new-one-7"})
+    current_password: str = F("Current password (operators: current PIN).")
+    new_password: str = F("New password, at least 10 characters mixing letters and a digit or symbol (operators: 4-6 digit PIN).", max_length=128)
+
+
+class StreamTicketOut(Schema):
+    model_config = ex({"ticket": "eyJhbGciOiJIUzI1NiJ9.stream", "expires_in": 60})
+    ticket: str = F("Single-purpose token valid for 60 seconds, passed as ?ticket= to /stream (never put the access token in a URL).")
+    expires_in: int = F("Seconds until the ticket expires.")
 
 
 class TokenOut(Schema):
@@ -61,7 +74,7 @@ class UserOut(Schema):
 
 
 class UserIn(Schema):
-    model_config = ex({"name": "Suresh Yadav", "phone": "+919000000111", "role": "operator", "pin": "1234",
+    model_config = ex({"name": "Suresh Yadav", "phone": "+919000000111", "role": "operator", "pin": "4821",
                        "resource_id": ID_OPERATOR, "language": "hi"})
     name: str = F("Display name.")
     phone: str = F("Phone (E.164).")

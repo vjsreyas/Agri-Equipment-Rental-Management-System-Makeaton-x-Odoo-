@@ -28,6 +28,7 @@ class Permission(StrEnum):
     analytics_read = "analytics.read"
     settings_write = "settings.write"
     users_manage = "users.manage"
+    feedback_manage = "feedback.manage"
 
 
 class InboundSource(StrEnum):
@@ -320,6 +321,8 @@ class TemplateKey(StrEnum):
     onboard_details = "onboard_details"
     staff_message = "staff_message"
     ask_missing = "ask_missing"
+    feedback_request = "feedback_request"
+    feedback_thanks = "feedback_thanks"
     slot_options = "slot_options"
     invalid_choice = "invalid_choice"
     cash_noted = "cash_noted"

@@ -9,7 +9,7 @@ from app.core.config import settings
 @lru_cache
 def public_client() -> Minio:
     return Minio(settings.minio_public_endpoint, settings.minio_access_key, settings.minio_secret_key,
-                 secure=settings.minio_secure, region="us-east-1")
+                 secure=settings.minio_secure if settings.minio_public_secure is None else settings.minio_public_secure, region="us-east-1")
 
 
 def put_url(key: str, minutes: int = 15) -> str:

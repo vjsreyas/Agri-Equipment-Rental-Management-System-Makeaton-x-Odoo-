@@ -26,6 +26,8 @@ TEMPLATES: dict[T, str] = {
     T.ask_missing: "आपका अनुरोध ({ref}) मिल गया। आगे बढ़ने के लिए कृपया एक संदेश में बताएं: {items}",
     T.slot_options: "{date} को मशीन खाली नहीं है ({ref})। ये समय खाली हैं, सिर्फ़ नंबर भेजें:\n{options}\n0 - हमें कॉल करें",
     T.invalid_choice: "कृपया सूची में से सिर्फ़ नंबर भेजें:\n{options}",
+    T.feedback_request: "धन्यवाद! हमारी सेवा ({ref}) कैसी रही? 1 से 5 के बीच एक नंबर भेजकर रेटिंग दें (5 सबसे अच्छा), और संदेश या वॉइस नोट में बताएं कि काम कैसा रहा और हम क्या सुधार सकते हैं।",
+    T.feedback_thanks: "आपकी राय के लिए धन्यवाद।",
     T.cash_noted: "ठीक है, ₹{amount} नकद ऑपरेटर को दें। रसीद आपको WhatsApp पर मिलेगी।",
 }
 
@@ -63,6 +65,8 @@ TEMPLATES_EN: dict[T, str] = {
     T.ask_missing: "We got your request ({ref}). To go ahead, please tell us in one message: {items}",
     T.slot_options: "No machine is free on {date} ({ref}). These times are free, send only the number:\n{options}\n0 - Call us",
     T.invalid_choice: "Please send only a number from the list:\n{options}",
+    T.feedback_request: "Thank you! How was our service ({ref})? Send a number from 1 to 5 to rate us (5 is best), and tell us in a message or voice note how the work was and what we should improve.",
+    T.feedback_thanks: "Thank you for your feedback.",
     T.cash_noted: "OK, give Rs {amount} in cash to the operator. You will get the receipt on WhatsApp.",
 }
 SERVICE_EN: dict[str, str] = {ServiceCode.rotavator: "Tractor + Rotavator", ServiceCode.seed_drill: "Seed Drill",

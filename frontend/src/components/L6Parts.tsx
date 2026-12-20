@@ -7,7 +7,6 @@ import { useI18n } from '../i18n';
 
 type TableProps<P extends Parameters<typeof usePaged>[0]> = ComponentProps<typeof PagedTable<P>>;
 
-/** PagedTable that renders a tidy EmptyState when the list is empty. */
 export function PagedList<P extends Parameters<typeof usePaged>[0]>({ title, hint, action, ...rest }: TableProps<P> & { title?: string; hint?: string; action?: ReactNode }) {
   const { t } = useI18n();
   const q = usePaged(rest.path, rest.query);

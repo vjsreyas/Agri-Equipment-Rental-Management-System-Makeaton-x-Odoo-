@@ -114,6 +114,7 @@ class Expense(Entity):
     amount_paise: Mapped[int]
     spent_on: Mapped[date]
     note: Mapped[str | None]
+    litres: Mapped[Decimal | None] = mapped_column(Numeric(8, 1))
     approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("staff_user.id"))
 
 

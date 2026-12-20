@@ -21,6 +21,7 @@ DEFAULTS: dict[str, Any] = {
     "tax_rate_pct": 0.0,
     "upi_id": "dhartiagri@upi",
     "farmer_language": "hi",
+    "feedback_delay_minutes": 120,
     "surge": {"enabled": False, "trigger_note": "100 mm rain advisory", "toggled_at": None, "toggled_by": None},
 }
 

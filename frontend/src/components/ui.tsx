@@ -242,10 +242,6 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-/**
- * A side column that can be closed. Closing shrinks it to a slim rail with a working re-open button,
- * so wide screens never get congested and nothing is lost.
- */
 export function SidePane({ open, onToggle, title, side = 'right', width = 'w-[360px]', rail, children, closeLabel, openLabel }: {
   open: boolean; onToggle: () => void; title: string; side?: 'left' | 'right'; width?: string; rail?: ReactNode;
   children: ReactNode; closeLabel: string; openLabel: string;

@@ -14,16 +14,14 @@ import { useAuth } from '../../auth/AuthContext';
 type Farmer = S<'FarmerOut'>;
 
 export function FarmersScreen() {
-  const { t, pick } = useI18n();
+  const { t } = useI18n();
   const fmt = useFmt();
-  const villages = useVillages();
   const [q, setQ] = useState('');
-  const [village, setVillage] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [pane, setPane] = usePanePref('farmers', 'detail', true);
-  const list = usePaged('/api/v1/farmers', { q, village_id: village });
-  const filtered = !!(q || village);
+  const list = usePaged('/api/v1/farmers', { q });
+  const filtered = !!q;
   useEscClose(pane && !!open, () => setPane(false));
   const addBtn = <Button variant="primary" size="sm" onClick={() => setAdding(true)}><Plus className="w-4 h-4" />{t('b.add')}</Button>;
   return (
@@ -33,13 +31,9 @@ export function FarmersScreen() {
         <div className="flex-1 min-w-0 bg-white border border-[#E5E7EB] rounded-lg overflow-hidden">
           <div className="flex flex-wrap gap-2 p-3 border-b border-[#E5E7EB]">
             <Input className="flex-1 min-w-[10rem] max-w-xs" placeholder={t('b.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-            <Select className="max-w-[12rem]" value={village} onChange={(e) => setVillage(e.target.value)}>
-              <option value="">{t('b.village')}: {t('b.all')}</option>
-              {villages.map((v) => <option key={v.id} value={v.id}>{pick(v.name, v.name_hi)}</option>)}
-            </Select>
           </div>
           <ListBody q={list} empty={filtered
-            ? { icon: Search, title: t('l3.farmers.noMatch'), description: t('l3.farmers.noMatchHint'), action: <Button size="sm" onClick={() => { setQ(''); setVillage(''); }}>{t('l3.clearFilters')}</Button> }
+            ? { icon: Search, title: t('l3.farmers.noMatch'), description: t('l3.farmers.noMatchHint'), action: <Button size="sm" onClick={() => { setQ(''); }}>{t('l3.clearFilters')}</Button> }
             : { icon: Users, title: t('l3.farmers.empty'), description: t('l3.farmers.emptyHint'), action: addBtn }}>
             <ul className="divide-y divide-[#F3F4F6]">
               {list.items.map((r) => (
@@ -49,7 +43,7 @@ export function FarmersScreen() {
                     <span className="w-9 h-9 shrink-0 rounded-full bg-[#E8F1EB] text-[#17452C] flex items-center justify-center text-[13px] font-semibold">{(r.name.trim()[0] ?? '?').toUpperCase()}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-medium text-[#111827] truncate">{r.name}</span>
-                      <span className="block text-[12px] text-[#6B7280] truncate">{r.phone}{villageName(r.village, pick) ? ` · ${villageName(r.village, pick)}` : ''}</span>
+                      <span className="block text-[12px] text-[#6B7280] truncate">{r.phone}</span>
                     </span>
                     <span className="shrink-0 text-right">
                       <span className="block text-[11px] text-[#6B7280]">{t('farmers.balance')}</span>
@@ -152,6 +146,9 @@ function FarmerDetail({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [fieldEdit, setFieldEdit] = useState<S<'FieldOut'> | 'new' | null>(null);
   const f = d.data;
+  const [vsel, setVsel] = useState('');
+  const vlist = f ? [...new Map(f.fields.filter((x) => x.village).map((x) => [x.village!.id, x.village!])).values()] : [];
+  const shownFields = f ? (vsel ? f.fields.filter((x) => x.village?.id === vsel) : f.fields) : [];
   return (
     <div className="p-4 min-w-0">
       <QueryState q={d}>
@@ -159,7 +156,7 @@ function FarmerDetail({ id }: { id: string }) {
           <div className="space-y-4 text-[13px] min-w-0 break-words">
             <div>
               <div className="text-[16px] font-semibold text-[#111827] break-words">{f.name}</div>
-              <div className="text-[12px] text-[#6B7280] break-words">{f.phone}{villageName(f.village, pick) ? ` · ${villageName(f.village, pick)}` : ''}</div>
+              <div className="text-[12px] text-[#6B7280] break-words">{f.phone}</div>
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
               <span>{t('farmers.balance')}: <b className="tabular-nums">{fmt.money(f.balance_paise)}</b></span>
@@ -168,7 +165,15 @@ function FarmerDetail({ id }: { id: string }) {
             </div>
             <section>
               <div className="flex justify-between mb-1"><h3 className="font-semibold">{t('farmers.fields')}</h3><Button size="sm" onClick={() => setFieldEdit('new')}>{t('b.add')}</Button></div>
-              {f.fields.length === 0 ? <EmptyState compact icon={MapPin} title={t('l3.farmers.noFields')} description={t('l3.farmers.noFieldsHint')} /> : <DataTable rows={f.fields} rowKey={(r) => r.id} onRow={(r) => setFieldEdit(r)} cols={[
+              {vlist.length > 1 && (
+                <div className="flex flex-wrap gap-1.5 mb-2" role="tablist">
+                  {[{ id: '', label: t('b.all') }, ...vlist.map((v) => ({ id: v.id, label: villageName(v, pick) }))].map((o) => (
+                    <button key={o.id} type="button" onClick={() => setVsel(o.id)}
+                      className={`px-2.5 py-0.5 rounded-full text-[12px] border cursor-pointer ${vsel === o.id ? 'bg-[#17452C] text-white border-[#17452C]' : 'bg-white text-[#374151] border-[#D1D5DB] hover:bg-[#F9FAFB]'}`}>{o.label}</button>
+                  ))}
+                </div>
+              )}
+              {f.fields.length === 0 ? <EmptyState compact icon={MapPin} title={t('l3.farmers.noFields')} description={t('l3.farmers.noFieldsHint')} /> : <DataTable rows={shownFields} rowKey={(r) => r.id} onRow={(r) => setFieldEdit(r)} cols={[
                 { head: t('farmers.label'), cell: (r) => r.label ?? '' },
                 { head: t('b.village'), cell: (r) => villageName(r.village, pick) },
                 { head: t('farmers.area'), cell: (r) => `${fmt.num(r.raw_area)} ${e('land_unit', r.raw_unit)}` },

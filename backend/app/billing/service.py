@@ -148,6 +148,21 @@ async def invoice_job(db, actor, job_id, terms: PaymentTerms, due_on: date | Non
     return inv
 
 
+async def auto_invoice(db, actor, job) -> Invoice | None:
+    """One bill per completed task per day: when a job is verified, bill it at once and send the payment request.
+    A failure here (for example a missing tariff) must never undo the farmer's confirmation, so it runs in a savepoint."""
+    import logging
+    from app.core.config import settings
+    if not settings.auto_invoice:
+        return None
+    try:
+        async with db.begin_nested():
+            return await invoice_job(db, actor, job.id, PaymentTerms.immediate, None)
+    except AppError as e:
+        logging.getLogger("app.billing").warning("auto invoice skipped for job %s: %s", job.id, e.message)
+        return None
+
+
 def bill_url(inv_id) -> str:
     return public_url("bill", {"k": "bill", "i": str(inv_id)})
 

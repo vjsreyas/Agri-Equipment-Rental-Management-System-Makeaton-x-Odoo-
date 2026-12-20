@@ -47,7 +47,7 @@ async def test_new_farmer_gives_machine_location_field_name_once(owner_db, clien
     assert await count(db, "request") == 1 and await count(db, "wa_conversation") == 0
     notes = (await db.execute(text("SELECT notes FROM request"))).scalar()
     assert "north plot" in notes
-    assert "वॉइस नोट" not in await say(client, A, "w3", body="parso seed drill chahiye 5 bigha")  # never asked twice
+    assert "वॉइस नोट" not in await say(client, A, "w3", body="parso seed drill chahiye 5 bigha")
 
 
 async def test_whatsapp_request_auto_confirmed_when_free(owner_db, client):
@@ -74,9 +74,9 @@ async def test_busy_day_offers_slots_and_two_farmers_never_share_one(owner_db, c
     offer_a = await say(client, A, "a1", voice="kal seed drill chahiye 12 bigha")
     offer_b = await say(client, B, "b1", voice="kal seed drill chahiye 12 bigha")
     assert "1 - " in offer_a and "0 - हमें कॉल करें" in offer_a
-    assert first_option(offer_a) and first_option(offer_a) == first_option(offer_b)  # both were offered the same free slot
+    assert first_option(offer_a) and first_option(offer_a) == first_option(offer_b)
     assert "बुकिंग पक्की" in await say(client, A, "a2", body="1")
-    again = await say(client, B, "b2", body="1")  # B was too late: fresh options, never the same machine
+    again = await say(client, B, "b2", body="1")
     assert "बुकिंग पक्की" not in again and "1 - " in again
     assert first_option(offer_b) not in again
     overlaps = (await db.execute(text("""SELECT count(*) FROM reservation a JOIN reservation b ON a.resource_id = b.resource_id
@@ -110,4 +110,28 @@ async def test_incomplete_request_gets_one_followup_and_reply_completes_it(owner
     out = await say(client, A, "w1", body="seed drill chahiye")
     assert "आगे बढ़ने" in out and "रकबा" not in "" and await count(db, "request") == 1
     await say(client, A, "w2", body="kal 12 bigha")
-    assert await count(db, "request") == 1  # the reply folded into the same draft
+    assert await count(db, "request") == 1
+
+
+async def test_reply_1_cancels_confirmed_booking_and_books_straw_offer(owner_db, client):
+    from app.core.db import SessionLocal
+    from app.intake import conversation
+    from app.intake.models import InboundEvent
+    from sqlalchemy import select
+    from app.scheduling.models import Booking
+    from app.core.enums import BookingState
+    from tests import ops
+    db = owner_db
+    w = await ops.world(db)
+    b, _ = await ops.book(client, db, w, phone="+919826000555")
+    ref = (await db.execute(text("SELECT r.ref FROM request r JOIN booking b ON b.request_id = r.id WHERE b.id = :b"), {"b": b["id"]})).scalar_one()
+    await db.execute(text("INSERT INTO outbox_message (to_phone, template, params, body, state, attempts) VALUES (:p, 'confirmed', CAST(:j AS jsonb), 'x', 'sent', 1)"),
+                     {"p": "+919826000555", "j": '{"ref": "%s"}' % ref})
+    await db.commit()
+    async with SessionLocal() as s:
+        ev = InboundEvent(source="whatsapp_text", provider_msg_id="reply1-test", phone="+919826000555", payload={})
+        s.add(ev)
+        await s.flush()
+        assert await conversation.handle(s, ev, "1", "fake") is True
+        await s.commit()
+    assert (await db.execute(select(Booking.state).where(Booking.ref == b["ref"]))).scalar_one() == BookingState.cancelled

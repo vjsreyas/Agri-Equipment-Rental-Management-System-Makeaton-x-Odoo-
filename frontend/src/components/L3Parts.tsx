@@ -4,17 +4,15 @@ import { useI18n } from '../i18n';
 import { Button, EmptyState } from './ui';
 import { QueryState } from './kit';
 
-/** Open/closed state of a side pane, persisted in localStorage as dharti.pane.<screen>.<name>. */
 export function usePanePref(screen: string, name: string, initial = true): [boolean, (v: boolean) => void] {
   const key = `dharti.pane.${screen}.${name}`;
   const [open, setOpen] = useState<boolean>(() => {
     try { const v = localStorage.getItem(key); return v === null ? initial : v === '1'; } catch { return initial; }
   });
-  useEffect(() => { try { localStorage.setItem(key, open ? '1' : '0'); } catch { /* ignore */ } }, [key, open]);
+  useEffect(() => { try { localStorage.setItem(key, open ? '1' : '0'); } catch {} }, [key, open]);
   return [open, setOpen];
 }
 
-/** Paged list state wrapper: loading/error, tidy empty state, and load-more. */
 export function ListBody({ q, empty, children }: {
   q: { isLoading: boolean; error: unknown; refetch: () => unknown; items: unknown[]; hasNextPage?: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown };
   empty: { title: string; description?: string; action?: ReactNode; icon?: React.ComponentType<{ className?: string }> };
@@ -37,7 +35,6 @@ export function ListBody({ q, empty, children }: {
   );
 }
 
-/** Esc closes an inline pane, unless a modal dialog is currently open on top of it. */
 export function useEscClose(active: boolean, close: () => void) {
   useEffect(() => {
     if (!active) return;

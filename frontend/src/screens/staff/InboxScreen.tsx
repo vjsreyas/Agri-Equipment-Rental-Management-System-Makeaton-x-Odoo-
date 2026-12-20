@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Copy, MessageSquare, Mic, Pencil, PhoneCall, PhoneMissed, Check, X } from 'lucide-react';
+import { Copy, MessageSquare, Search, Mic, Pencil, PhoneCall, PhoneMissed, Check, X } from 'lucide-react';
 import { api, ApiError, type S } from '../../api/client';
 import { useApi, useApiMutation } from '../../api/hooks';
 import { ServiceName, useEnums, useServices } from '../../api/shared';
@@ -31,16 +31,20 @@ export function InboxScreen() {
   const selCallback = sp.get('callback');
   const selEvent = sp.get('event');
   const [simOpen, setSimOpen] = useState(false);
+  const [qRaw, setQRaw] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => { const h = window.setTimeout(() => setQ(qRaw.trim()), 300); return () => window.clearTimeout(h); }, [qRaw]);
 
   const query = useMemo(() => {
-    if (tab === 'needs_review' || tab === 'ready') return { state: tab };
-    if (tab === 'urgent') return { urgent: true };
-    return {};
-  }, [tab]);
+    const base = { order: 'newest', ...(q ? { q } : {}) };
+    if (tab === 'needs_review' || tab === 'ready') return { ...base, state: tab };
+    if (tab === 'urgent') return { ...base, urgent: true };
+    return base;
+  }, [tab, q]);
 
   const list = useInfiniteQuery({
     queryKey: ['/api/v1/inbox', null, query],
-    queryFn: ({ pageParam, signal }) => api.get('/api/v1/inbox', { query: { ...query, cursor: pageParam ?? undefined, limit: 50 }, signal }),
+    queryFn: ({ pageParam, signal }) => api.get('/api/v1/inbox', { query: { ...query, cursor: pageParam ?? undefined, limit: 50 } as never, signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (p) => p.next_cursor ?? null,
     enabled: tab !== 'callbacks',
@@ -61,7 +65,7 @@ export function InboxScreen() {
       const first = items.find((i) => i.kind === 'request');
       if (first) select(first);
     }
-  }, [items.length, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items.length, tab, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tabs: [Tab, string][] = [
     ['all', t('inbox.tab.all')],
@@ -82,6 +86,10 @@ export function InboxScreen() {
           </Button>
           </div>
         </div>
+        <label className="flex items-center gap-2 mt-3 px-2.5 py-1.5 rounded-md border border-[#E2E7E1] bg-[#FAFBF9]">
+          <Search className="w-3.5 h-3.5 text-[#718077]" />
+          <input value={qRaw} onChange={(ev) => setQRaw(ev.target.value)} placeholder={t('inbox.search')} aria-label={t('inbox.search')} className="flex-1 min-w-0 bg-transparent outline-none text-[13px]" />
+        </label>
         <div className="flex flex-col gap-0.5 mt-3 pb-3 border-b border-[#E2E7E1] text-[13px]">
           {tabs.map(([k, lbl]) => (
             <button
@@ -114,7 +122,7 @@ export function InboxScreen() {
           </QueryState>
         ) : (
           <QueryState q={list}>
-            <div className="text-[11.5px] text-[#718077] mt-3 mb-2">{t('inbox.order')}</div>
+            <div className="text-[11.5px] text-[#718077] mt-3 mb-2">{t('inbox.newest')}</div>
             <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto overflow-x-hidden -mx-1 px-1 pb-1" data-testid="inbox-list">
               {items.map((it) => (
                 <ListButton

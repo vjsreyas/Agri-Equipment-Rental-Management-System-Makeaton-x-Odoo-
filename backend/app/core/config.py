@@ -13,11 +13,15 @@ class Settings(BaseSettings):
     jwt_secret: str = "dev-secret-change-me-32-bytes-minimum!!"
     access_token_minutes: int = 15
     refresh_token_days: int = 7
+    app_env: str = "dev"
+    enable_docs: bool = False
+    cookie_secure: bool | None = None
+    max_body_bytes: int = 2_000_000
     cors_origins: str = "http://localhost:5173"
     public_link_secret: str = "dev-public-links"
     public_base_url: str = "http://localhost:8000"
-    legal_contact: str = ""  # shown on the public legal pages, e.g. an email or phone number
-    public_web_url: str = ""  # when set, public links point at the web app (/p/...) instead of the raw API
+    legal_contact: str = ""
+    public_web_url: str = ""
 
     minio_endpoint: str = "minio:9000"
     minio_public_endpoint: str = "localhost:9100"
@@ -25,6 +29,7 @@ class Settings(BaseSettings):
     minio_secret_key: str = "dharti-secret"
     minio_bucket: str = "dharti-media"
     minio_secure: bool = False
+    minio_public_secure: bool | None = None
 
     ai_mode: str = "fake"
     stt_provider: str = "whisper"
@@ -46,6 +51,7 @@ class Settings(BaseSettings):
     lockout_minutes: int = 15
     otp_ttl_minutes: int = 10
     voice_note_limit: int = 5
+    feedback_delay_minutes: int = 120
     voice_note_window_minutes: int = 10
     max_image_bytes: int = 5_000_000
     max_audio_bytes: int = 10_000_000
@@ -53,6 +59,9 @@ class Settings(BaseSettings):
     whatsapp_verify_token: str = "dharti-verify"
     whatsapp_app_secret: str = ""
     telephony_webhook_secret: str = "dharti-telephony"
+
+    auto_invoice: bool = True
+    strict_required_fields: bool = False
 
     feature_voice_agent: bool = False
     feature_rainfall_feed: bool = False

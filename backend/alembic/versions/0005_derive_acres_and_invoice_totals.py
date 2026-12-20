@@ -29,8 +29,6 @@ def upgrade() -> None:
     ):
         op.alter_column(table, area, type_=sa.Numeric())
         op.alter_column(table, "acres", new_column_name="acres_override", nullable=True)
-        # Keep inherited area and any historical difference caused by source values
-        # previously being rounded at storage time.
         op.execute(f"UPDATE {table} SET acres_override = NULL WHERE acres_override = round({area} * {factor}, 3)")
 
 

@@ -44,9 +44,37 @@ async def compose_followup(ref: str, transcript: str, missing: list[str], lang: 
         return fallback
 
 
+def get_feedback_analyzer():
+    if settings.ai_mode != "live":
+        from app.ai.fake import FakeFeedbackAnalyzer
+        return FakeFeedbackAnalyzer()
+    from app.ai import live
+    if settings.llm_provider == "gemini":
+        return live.GeminiFeedbackAnalyzer()
+    return live.OpenAIFeedbackAnalyzer() if settings.llm_provider == "openai" else live.AnthropicFeedbackAnalyzer()
+
+
 def get_whatsapp() -> WhatsApp:
     if settings.ai_mode != "live":
         from app.ai.fake import FakeWhatsApp
         return FakeWhatsApp()
     from app.ai.live import CloudWhatsApp
     return CloudWhatsApp()
+
+
+async def analyse_feedback(text: str, rating: int | None = None) -> dict:
+    'Schema-validated sentiment, tags and one-line English summary. Any adapter failure falls back to the keyword analysis.'
+    from app.ai.base import parse_feedback
+    from app.ai.fake import keyword_feedback
+    try:
+        a = parse_feedback(await get_feedback_analyzer().analyze_raw(text[:1500]))
+        if a:
+            d = a.model_dump()
+            if not d["tags"]:
+                d["tags"] = ["other"]
+            if rating and settings.ai_mode != "live":
+                d = {**keyword_feedback(text, rating)}
+            return d
+    except Exception:
+        pass
+    return keyword_feedback(text, rating)

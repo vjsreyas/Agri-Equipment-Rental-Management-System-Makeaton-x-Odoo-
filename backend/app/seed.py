@@ -49,11 +49,8 @@ VILLAGES = [("Rampur", "रामपुर"), ("Sanwer", "सांवेर"), 
             ("Bardari", "बरदरी"), ("Pipliya", "पिपलिया"), ("Machla", "मचला"), ("Jamburdi", "जम्बूड़ी"), ("Navda", "नावदा"),
             ("Hingoniya", "हिंगोनिया"), ("Pedmi", "पेडमी"), ("Ajnod", "अजनोद"), ("Datoda", "दतोदा"), ("Kalaria", "कलारिया"),
             ("Shivni", "शिवनी"), ("Baroli", "बरोली"), ("Panod", "पनोद"), ("Chapda", "चापड़ा"), ("Gawli Palasia", "गवली पलासिया")]
-FIRST = ["Ramu", "Shyam", "Mohan", "Suresh", "Gopal", "Rajesh", "Mahesh", "Dinesh", "Kailash", "Bhagirath", "Prakash", "Rameshwar",
-         "Lakhan", "Devi Singh", "Jagdish", "Om Prakash", "Kamla", "Sita", "Radha", "Savitri", "Bherulal", "Nandkishore", "Mangilal",
-         "Hukum Singh", "Ratan"]
-LAST = ["Patel", "Yadav", "Chouhan", "Patidar", "Thakur", "Verma", "Malviya", "Choudhary", "Solanki", "Mukati"]
-OPERATORS = ["Suresh Yadav", "Ramesh Chouhan", "Ajay Patidar", "Vikram Thakur", "Sunil Verma", "Manoj Malviya", "Rakesh Solanki",
+FIRST = ["Sreenivas", "Bhaktha", "Akshay", "Adheena", "Amal"]
+OPERATORS = ["Obroy", "Navaneeth", "Anirudh", "Vikram Thakur", "Sunil Verma", "Manoj Malviya", "Rakesh Solanki",
              "Pappu Yadav", "Dilip Mukati", "Santosh Patel"]
 
 
@@ -93,7 +90,7 @@ async def seed(db, scenario: str | None) -> dict:
     rnd = random.Random(42)
     await wipe(db)
     await seed_reference(db)
-    empty = scenario == "empty"  # no farmers or history, but the real fleet, villages and staff logins
+    empty = scenario == "empty"
     await cfg.put(db, "surge", {"enabled": False, "trigger_note": None if empty else "100 mm rain advisory", "toggled_at": None, "toggled_by": None})
 
     villages = []
@@ -105,11 +102,11 @@ async def seed(db, scenario: str | None) -> dict:
     villages[0].lat, villages[0].lng = 22.8121, 75.7912
     await db.flush()
 
-    owner = StaffUser(name="Harish Patidar", phone="+919000000001", email="owner@dharti.local", role=Role.owner,
+    owner = StaffUser(name="Rithujith", phone="+919000000001", email="owner@dharti.local", role=Role.owner,
                       password_hash=hash_secret("owner123"))
-    manager = StaffUser(name="Meena Sharma", phone="+919000000002", email="manager@dharti.local", role=Role.manager,
+    manager = StaffUser(name="Rohith", phone="+919000000002", email="manager@dharti.local", role=Role.manager,
                         password_hash=hash_secret("manager123"))
-    mechanic = StaffUser(name="Iqbal Khan", phone="+919000000003", email="mechanic@dharti.local", role=Role.mechanic,
+    mechanic = StaffUser(name="Rajkumar", phone="+919000000003", email="mechanic@dharti.local", role=Role.mechanic,
                          password_hash=hash_secret("mechanic123"))
     db.add_all([owner, manager, mechanic])
 
@@ -170,24 +167,24 @@ async def seed(db, scenario: str | None) -> dict:
     await db.flush()
     farmers, fields = [], []
     phones = set()
-    for i in range(200):
-        v = villages[0] if i < 12 else rnd.choice(villages)
-        name = "Ramu Patel" if i == 0 else f"{rnd.choice(FIRST)} {rnd.choice(LAST)}"
+    for i, name in enumerate(FIRST):
+        v = villages[i]
         phone = "+919826012345" if i == 0 else f"+9198{rnd.randint(10000000, 99999999)}"
         while phone in phones:
             phone = f"+9198{rnd.randint(10000000, 99999999)}"
         phones.add(phone)
-        f = Farmer(name=name, phone=phone, village_id=v.id, group_ids=[group.id] if i < 12 else [])
+        f = Farmer(name=name, phone=phone, village_id=v.id, group_ids=[group.id] if i < 2 else [])
         db.add(f)
         farmers.append((f, v))
     await db.flush()
     group.leader_farmer_id = farmers[1][0].id
-    for i, (f, v) in enumerate(farmers):
-        for k in range(1 if i % 3 else 2):
+    for i, (f, home) in enumerate(farmers):
+        for k in range(8):
+            v = home if k == 0 else villages[(i * 8 + k) % len(villages)]
             bigha = Decimal(12) if i == 0 and k == 0 else Decimal(rnd.choice([4, 6, 8, 10, 12, 15, 20]))
             factor = Decimal(UNITS[v.district])
             fl = Field(farmer_id=f.id, village_id=v.id, lineage_id=uuid.uuid4(), version=1, is_current=True,
-                       label="Nadi wala khet" if k == 0 else "Sadak wala khet", raw_area=bigha, raw_unit=LandUnit.bigha,
+                       label=f"Field {k + 1}", raw_area=bigha, raw_unit=LandUnit.bigha,
                        district=v.district, district_factor=factor,
                        lat=round(v.lat + rnd.uniform(-0.01, 0.01), 5), lng=round(v.lng + rnd.uniform(-0.01, 0.01), 5),
                        crop_by_season={"kharif-2026": "soybean", "rabi-2026": "wheat"})
@@ -283,15 +280,15 @@ async def seed(db, scenario: str | None) -> dict:
         f, v, fl = fields[rnd.randrange(len(fields))]
         await request_for(f, v, fl, ServiceCode.seed_drill if j % 2 else ServiceCode.rotavator, today + timedelta(days=1),
                           state=RequestState.needs_review, received=ist_at(today, f"0{6 + j}:15"))
-    ev = InboundEvent(source=InboundSource.missed_call, provider_msg_id=f"seed-mc-{uuid.uuid4()}", phone=farmers[5][0].phone,
+    ev = InboundEvent(source=InboundSource.missed_call, provider_msg_id=f"seed-mc-{uuid.uuid4()}", phone=farmers[4][0].phone,
                       payload={"seed": True}, received_at=ist_at(today, "07:40"))
     db.add(ev)
     await db.flush()
-    db.add(CallbackTask(event_id=ev.id, farmer_id=farmers[5][0].id, phone=farmers[5][0].phone, reason="missed_call",
+    db.add(CallbackTask(event_id=ev.id, farmer_id=farmers[4][0].id, phone=farmers[4][0].phone, reason="missed_call",
                         due_at=ist_at(today, "08:10")))
 
     for k, t in enumerate(tools[:5]):
-        f = farmers[20 + k][0]
+        f = farmers[k % len(farmers)][0]
         out = ist_at(today - timedelta(days=6 if k == 0 else 1), "09:00")
         co = ToolCheckout(tool_id=t.id, farmer_id=f.id, out_at=out, due_at=out + timedelta(days=3 if k == 0 else 4),
                           condition_out=ToolCondition.good, rate_paise=30000, deposit_paise=100000, out_by=manager.id)

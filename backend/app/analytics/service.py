@@ -108,7 +108,9 @@ async def fleet(db, r: Rng) -> dict:
         AND j.ended_at IS NOT NULL AND j.primary_resource_id IS NOT NULL GROUP BY 1""")
     maint = await by_res("""SELECT t.resource_id, SUM(t.labour_paise + COALESCE((SELECT SUM(-pm.qty * pm.unit_cost_paise) FROM part_movement pm
         WHERE pm.ticket_id = t.id AND pm.qty < 0), 0))::bigint FROM service_ticket t WHERE t.opened_at >= :a AND t.opened_at < :b GROUP BY 1""")
-    other = await by_res("SELECT resource_id, SUM(amount_paise)::bigint FROM expense WHERE resource_id IS NOT NULL AND approved_by IS NOT NULL AND spent_on BETWEEN :lo AND :hi GROUP BY 1")
+    other = await by_res("SELECT resource_id, SUM(amount_paise)::bigint FROM expense WHERE resource_id IS NOT NULL AND approved_by IS NOT NULL AND category <> 'diesel' AND spent_on BETWEEN :lo AND :hi GROUP BY 1")
+    diesel = await by_res("SELECT resource_id, SUM(amount_paise)::bigint FROM expense WHERE resource_id IS NOT NULL AND approved_by IS NOT NULL AND category = 'diesel' AND spent_on BETWEEN :lo AND :hi GROUP BY 1")
+    litres = await by_res("SELECT resource_id, SUM(litres) FROM expense WHERE resource_id IS NOT NULL AND approved_by IS NOT NULL AND category = 'diesel' AND spent_on BETWEEN :lo AND :hi GROUP BY 1")
     worked = await by_res("""SELECT j.primary_resource_id, SUM(EXTRACT(EPOCH FROM (j.ended_at - j.started_at)) / 3600.0)
         FROM job j WHERE j.started_at >= :a AND j.started_at < :b AND j.ended_at IS NOT NULL GROUP BY 1""")
     jobdays = await by_res("""SELECT j.primary_resource_id, COUNT(DISTINCT (j.started_at AT TIME ZONE 'Asia/Kolkata')::date)
@@ -123,13 +125,15 @@ async def fleet(db, r: Rng) -> dict:
         wage_cost = int(wages.get(m.id) or 0)
         maintenance_cost = int(maint.get(m.id) or 0)
         other_cost = int(other.get(m.id) or 0)
+        diesel_cost = int(diesel.get(m.id) or 0)
         revenue = int(rev.get(m.id) or 0)
-        cost = wage_cost + maintenance_cost + other_cost
+        cost = wage_cost + maintenance_cost + diesel_cost + other_cost
         hw = Decimal(str(worked.get(m.id) or 0)).quantize(Decimal("0.1"))
         avail = (sh * days - Decimal(str(blocked.get(m.id) or 0))).quantize(Decimal("0.1"))
         items.append({
             "resource": finance.rref(m), "revenue_paise": revenue, "running_cost_paise": cost,
-            "cost_breakdown": {"wages_paise": wage_cost, "maintenance_paise": maintenance_cost, "other_paise": other_cost},
+            "cost_breakdown": {"wages_paise": wage_cost, "maintenance_paise": maintenance_cost, "diesel_paise": diesel_cost,
+                               "diesel_litres": Decimal(str(litres.get(m.id) or 0)).quantize(Decimal("0.1")), "other_paise": other_cost},
             "contribution_paise": revenue - cost, "hours_working": hw, "hours_available": max(avail, Decimal(0)),
             "utilisation_pct": round(float(hw / avail * 100), 1) if avail > 0 else 0.0,
             "utilisation_denominator": f"shift hours ({sh:.0f} h/day x {days} open days) minus maintenance blocks",
@@ -258,10 +262,10 @@ def to_csv(rows: list[list]) -> str:
 async def export(db, view: ExportView, r: Rng) -> str:
     if view == ExportView.fleet:
         f = await fleet(db, r)
-        return to_csv([["machine", "revenue_paise", "wages_paise", "maintenance_paise", "other_paise", "running_cost_paise",
+        return to_csv([["machine", "revenue_paise", "wages_paise", "maintenance_paise", "diesel_paise", "other_paise", "running_cost_paise",
                         "contribution_paise", "hours_working", "hours_available", "utilisation_pct", "emi_paise"]] +
                       [[i["resource"]["code"], i["revenue_paise"], i["cost_breakdown"]["wages_paise"],
-                        i["cost_breakdown"]["maintenance_paise"], i["cost_breakdown"]["other_paise"], i["running_cost_paise"],
+                        i["cost_breakdown"]["maintenance_paise"], i["cost_breakdown"]["diesel_paise"], i["cost_breakdown"]["other_paise"], i["running_cost_paise"],
                         i["contribution_paise"], i["hours_working"], i["hours_available"], i["utilisation_pct"], i["emi_paise"]] for i in f["items"]])
     if view == ExportView.collections:
         c = await collections(db, r)

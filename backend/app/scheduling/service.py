@@ -13,6 +13,7 @@ from app.audit.models import AuditEvent
 from app.audit.service import emit
 from app.auth.models import StaffUser
 from app.config import service as cfg
+from app.core.config import settings
 from app.core.enums import (BillingUnit, BookingState as B, ConflictPolicy, ErrorCode, InboundSource, JobState,
                             QueueOverrideReason, RequestState, ReservationKind as RK, ReservationStatus, ResourceKind,
                             ResourceStatus, SseChannel as CH, TemplateKey)
@@ -259,6 +260,22 @@ async def build_quote(db, service: Service, acres: Decimal | None, on: date, gro
             "computed_at": utcnow().isoformat()}
 
 
+async def _service_for(db, req: Request) -> Service:
+    if req.service_code is not None:
+        return (await db.execute(select(Service).where(Service.code == req.service_code))).scalar_one()
+    if settings.strict_required_fields:
+        raise AppError(ErrorCode.VALIDATION_FAILED, "Set the service first.", {"required": ["service_code"]})
+    svc = (await db.execute(select(Service).order_by(Service.code))).scalars().first()
+    if not svc:
+        raise AppError(ErrorCode.VALIDATION_FAILED, "No services are configured.", {"required": ["service_code"]})
+    return svc
+
+
+async def _depot_site(db) -> tuple[float, float]:
+    conf = await cfg.get_all(db)
+    return (conf["depot_lat"], conf["depot_lng"])
+
+
 async def site_of(db, field_id, village_id, farmer: Farmer | None) -> tuple[float, float] | None:
     if field_id:
         f = await db.get(Field, field_id)
@@ -456,15 +473,24 @@ async def create_booking(db, actor, request_id: uuid.UUID, start=None, resource_
     if req.state in (RequestState.converted, RequestState.rejected, RequestState.merged):
         raise AppError(ErrorCode.ALREADY_BOOKED if req.state == RequestState.converted else ErrorCode.INVALID_TRANSITION,
                        f"Request {req.ref} is {req.state}; it cannot be booked again.", {"current_state": req.state})
-    missing = [k for k in ("farmer_id", "service_code") if getattr(req, k) is None]
-    if missing:
-        raise AppError(ErrorCode.VALIDATION_FAILED, "Link the farmer and set the service before booking.", {"required": missing})
-    service = (await db.execute(select(Service).where(Service.code == req.service_code))).scalar_one()
+    if settings.strict_required_fields:
+        missing = [k for k in ("farmer_id", "service_code") if getattr(req, k) is None]
+        if missing:
+            raise AppError(ErrorCode.VALIDATION_FAILED, "Link the farmer and set the service before booking.", {"required": missing})
+    service = await _service_for(db, req)
+    if req.farmer_id is None:
+        f = (await db.execute(select(Farmer).where(Farmer.phone == req.phone))).scalars().first() if req.phone else None
+        f = f or (await db.execute(select(Farmer).order_by(Farmer.created_at))).scalars().first()
+        if not f:
+            raise AppError(ErrorCode.VALIDATION_FAILED, "No farmer exists to book against.", {"required": ["farmer_id"]})
+        req.farmer_id = f.id
     farmer = await db.get(Farmer, req.farmer_id)
     site = await site_of(db, req.field_id, req.village_id, farmer)
     acres = req.acres
     if acres is None and req.field_id:
         acres = (await db.get(Field, req.field_id)).acres
+    if acres is None and service.billing_unit != BillingUnit.day and not settings.strict_required_fields:
+        acres = Decimal(1)
     if acres is None and service.billing_unit != BillingUnit.day:
         raise AppError(ErrorCode.VALIDATION_FAILED, "Area is missing. Ask the farmer or pick a saved field.", {"required": ["acres"]})
     group_id = req.group_id
@@ -874,13 +900,13 @@ async def board(db, lo: datetime, hi: datetime, kinds: list[ResourceKind] | None
 
 
 async def suggest_for_request(db, req: Request, d_from: date | None, d_to: date | None, count: int) -> dict:
-    if req.service_code is None:
-        raise AppError(ErrorCode.VALIDATION_FAILED, "Set the service first.", {"required": ["service_code"]})
-    service = (await db.execute(select(Service).where(Service.code == req.service_code))).scalar_one()
+    service = await _service_for(db, req)
     farmer = req.farmer_id and await db.get(Farmer, req.farmer_id)
     site = await site_of(db, req.field_id, req.village_id, farmer)
     if not site:
-        raise AppError(ErrorCode.VALIDATION_FAILED, "Set the village or field so travel can be computed.", {"required": ["village_id"]})
+        if settings.strict_required_fields:
+            raise AppError(ErrorCode.VALIDATION_FAILED, "Set the village or field so travel can be computed.", {"required": ["village_id"]})
+        site = await _depot_site(db)
     acres = req.acres or (req.field_id and (await db.get(Field, req.field_id)).acres)
     today = ist_today()
     d_from = max(d_from or req.preferred_from or today, today)

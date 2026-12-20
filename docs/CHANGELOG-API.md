@@ -38,3 +38,11 @@ Rule: add, never rename/remove a published field. Breaking changes are logged he
   and field come from the registered number. `RequestOut.crop`/`group_size` stay in the contract but are null for WhatsApp requests.
 - Complete WhatsApp requests are booked automatically; `RequestOut.state` may already be `converted` when staff first see it.
 - New template keys: `onboard_details`, `slot_options`, `invalid_choice`, `cash_noted`.
+
+## 1.4.0 – Seasonal diesel tracking (2026-12-20)
+- New: `expense.litres` (`ExpenseIn.litres`, `ExpenseOut.litres`). A diesel fill is an expense with `category: "diesel"`, a machine and litres.
+- New: `CostBreakdown.diesel_paise` and `CostBreakdown.diesel_litres`; diesel is now part of `running_cost_paise` and no longer in `other_paise`.
+- `fleet.csv` has a `diesel_paise` column after `maintenance_paise`.
+
+## Feedback
+- New: `GET/POST /feedback`, `PATCH /feedback/{id}`, `POST /feedback/request`, `GET /feedback/insights`; settings `feedback_delay_minutes`; templates `feedback_request`, `feedback_thanks`.

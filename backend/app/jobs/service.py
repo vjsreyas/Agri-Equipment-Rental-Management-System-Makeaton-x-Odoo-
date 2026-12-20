@@ -216,6 +216,10 @@ async def _verify(db, actor, job: Job, b: Booking, method: ConfirmMethod, photo:
     svc = await db.get(Service, b.service_id)
     if svc.code.value == "combine":
         await enqueue(db, "straw_reaper_prompt", {"job_id": str(job.id)}, dedupe_key=f"straw_reaper:{job.id}")
+    from app.feedback.service import schedule_request
+    await schedule_request(db, job.id)
+    from app.feedback.service import schedule_request
+    await schedule_request(db, job.id)
 
 
 async def confirm_job(db, actor, job: Job, body: JobConfirmIn) -> AppError | None:
@@ -284,6 +288,10 @@ async def resolve_dispute(db, actor, d: Dispute, body) -> Dispute:
             svc = await db.get(Service, b.service_id)
             if svc.code.value == "combine":
                 await enqueue(db, "straw_reaper_prompt", {"job_id": str(job.id)}, dedupe_key=f"straw_reaper:{job.id}")
+            from app.feedback.service import schedule_request
+            await schedule_request(db, job.id)
+            from app.feedback.service import schedule_request
+            await schedule_request(db, job.id)
     elif d.checkout_id:
         await tools.settle_damage_dispute(db, actor, d.checkout_id, body.damage_paise or 0)
     d.state, d.resolution, d.resolved_by, d.resolved_at = DisputeState.resolved, body.resolution, actor.id, utcnow()

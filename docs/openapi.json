@@ -215,13 +215,248 @@
         "tags": [
           "auth"
         ],
-        "summary": "Exchange a refresh token for new tokens",
+        "summary": "Exchange a refresh token (body or HttpOnly cookie) for new tokens",
         "operationId": "refresh_api_v1_auth_refresh_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RefreshIn"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "End this device's session and clear the cookie",
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout-all": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign out of every device",
+        "operationId": "logout_all_api_v1_auth_logout_all_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/change-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change your password (operators: PIN); signs out other devices",
+        "operationId": "change_password_api_v1_auth_change_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordIn"
               }
             }
           },
@@ -288,7 +523,88 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/stream-ticket": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "60 s ticket for the SSE stream (keeps the access token out of URLs)",
+        "operationId": "stream_ticket_api_v1_auth_stream_ticket_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamTicketOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/me": {
@@ -2185,7 +2501,7 @@
         "tags": [
           "intake"
         ],
-        "summary": "Unified inbox sorted by original receipt time (oldest first)",
+        "summary": "Unified inbox, newest first by default (order=oldest for the fairness view); q searches name, phone, ref, notes, transcript",
         "operationId": "inbox_api_v1_inbox_get",
         "security": [
           {
@@ -2299,6 +2615,34 @@
               "maximum": 200,
               "default": 50,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(newest|oldest)$",
+              "default": "newest",
+              "title": "Order"
             }
           }
         ],
@@ -2481,19 +2825,17 @@
             "HTTPBearer": []
           }
         ],
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 200
-            },
-            "description": "Client-generated unique key. Retries with the same key replay the first response."
-          }
-        ],
         "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Missing/invalid token",
             "content": {
@@ -2543,18 +2885,20 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkOut"
-                }
-              }
-            }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Client-generated unique key. Retries with the same key replay the first response."
+          }
+        ]
       }
     },
     "/api/v1/chats/{phone}": {
@@ -2598,6 +2942,113 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChatMessagePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chats/{phone}/messages": {
+      "post": {
+        "tags": [
+          "intake"
+        ],
+        "summary": "Manager sends a free-text WhatsApp message to a farmer",
+        "operationId": "chat_send_api_v1_chats__phone__messages_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "phone",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Phone"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Client-generated unique key. Retries with the same key replay the first response."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatSendIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -8785,7 +9236,7 @@
         "tags": [
           "billing"
         ],
-        "summary": "Invoices (newest first)",
+        "summary": "Invoices, highest bill number first",
         "operationId": "list_invoices_api_v1_invoices_get",
         "security": [
           {
@@ -10926,6 +11377,83 @@
         ]
       }
     },
+    "/api/v1/forecast/bookings": {
+      "get": {
+        "tags": [
+          "analytics",
+          "today"
+        ],
+        "summary": "Likely bookings this season, crafted live from each farmer's past pattern (AI when enabled)",
+        "operationId": "forecast_bookings_api_v1_forecast_bookings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/analytics/today": {
       "get": {
         "tags": [
@@ -12163,7 +12691,7 @@
         "tags": [
           "live"
         ],
-        "summary": "Server-sent events. Auth: Bearer header or ?access_token=",
+        "summary": "Server-sent events. Auth: Bearer header or a 60 s ?ticket= from POST /auth/stream-ticket",
         "operationId": "sse_api_v1_stream_get",
         "security": [
           {
@@ -12202,6 +12730,702 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SseEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/feedback": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Farmer feedback, newest first",
+        "operationId": "list_feedback_api_v1_feedback_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "sentiment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Sentiment"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sentiment"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FeedbackChannel"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Channel"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FeedbackOrigin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FeedbackState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "name": "service_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Service Code"
+            }
+          },
+          {
+            "name": "village_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Village Id"
+            }
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 5,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rating"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackOutPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Record feedback taken on a call or walk-in",
+        "operationId": "create_api_v1_feedback_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Client-generated unique key. Retries with the same key replay the first response."
+          }
+        ]
+      }
+    },
+    "/api/v1/feedback/insights": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Feedback insights and ranked focus areas",
+        "operationId": "insights_api_v1_feedback_insights_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "today, week, season or custom",
+              "default": "week",
+              "title": "Range"
+            },
+            "description": "today, week, season or custom"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/feedback/request": {
+      "post": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Send the WhatsApp feedback request again for a booking",
+        "operationId": "request_again_api_v1_feedback_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackRequestOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Client-generated unique key. Retries with the same key replay the first response."
+          }
+        ]
+      }
+    },
+    "/api/v1/feedback/{feedback_id}": {
+      "patch": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Fix tags, sentiment or summary",
+        "operationId": "patch_api_v1_feedback__feedback_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "feedback_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Feedback Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Client-generated unique key. Retries with the same key replay the first response."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackOut"
                 }
               }
             }
@@ -12344,113 +13568,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing/invalid token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Role not allowed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorOut"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/chats/{phone}/messages": {
-      "post": {
-        "tags": [
-          "intake"
-        ],
-        "summary": "Manager sends a free-text WhatsApp message to a farmer",
-        "operationId": "chat_send_api_v1_chats__phone__messages_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "phone",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Phone"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 200
-            },
-            "description": "Client-generated unique key. Retries with the same key replay the first response."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChatSendIn"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -13779,6 +14896,81 @@
           }
         ]
       },
+      "Breakdown": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Service code or village id."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Display name."
+          },
+          "bookings": {
+            "type": "integer",
+            "title": "Bookings",
+            "description": "Bookings in the range."
+          },
+          "revenue_paise": {
+            "type": "integer",
+            "title": "Revenue Paise",
+            "description": "Invoiced revenue in paise."
+          },
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating",
+            "description": "Average stars."
+          },
+          "feedback_count": {
+            "type": "integer",
+            "title": "Feedback Count",
+            "description": "Answers received."
+          },
+          "top_tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagCount"
+            },
+            "type": "array",
+            "title": "Top Tags",
+            "description": "Most frequent tags."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "bookings",
+          "revenue_paise",
+          "feedback_count",
+          "top_tags"
+        ],
+        "title": "Breakdown",
+        "examples": [
+          {
+            "avg_rating": 3.5,
+            "bookings": 12,
+            "feedback_count": 4,
+            "key": "rotavator",
+            "name": "Rotavator",
+            "revenue_paise": 1800000,
+            "top_tags": [
+              {
+                "count": 2,
+                "tag": "price"
+              }
+            ]
+          }
+        ]
+      },
       "BreakdownIn": {
         "properties": {
           "resource_id": {
@@ -14192,6 +15384,59 @@
         ],
         "title": "CallbackReason"
       },
+      "ChangePasswordIn": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "title": "Current Password",
+            "description": "Current password (operators: current PIN)."
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "New Password",
+            "description": "New password, at least 10 characters mixing letters and a digit or symbol (operators: 4-6 digit PIN)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordIn",
+        "examples": [
+          {
+            "current_password": "old secret",
+            "new_password": "a-much-longer-new-one-7"
+          }
+        ]
+      },
+      "ChannelCount": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "title": "Channel",
+            "description": "Channel."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Responses."
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "count"
+        ],
+        "title": "ChannelCount",
+        "examples": [
+          {
+            "channel": "call",
+            "count": 3
+          }
+        ]
+      },
       "ChatMessage": {
         "properties": {
           "id": {
@@ -14334,6 +15579,27 @@
                 "transcript": "Rampur se bol raha hoon, kal seed drill chahiye."
               }
             ]
+          }
+        ]
+      },
+      "ChatSendIn": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text",
+            "description": "Free-text message from staff, sent to the farmer on WhatsApp."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "ChatSendIn",
+        "examples": [
+          {
+            "text": "Namaste, aapki mashin kal subah 8 baje pahunch jayegi."
           }
         ]
       },
@@ -14909,21 +16175,35 @@
             "title": "Maintenance Paise",
             "description": "Maintenance labour + parts."
           },
+          "diesel_paise": {
+            "type": "integer",
+            "title": "Diesel Paise",
+            "description": "Diesel fills in the period (seasonal entries, owner-approved)."
+          },
+          "diesel_litres": {
+            "type": "string",
+            "title": "Diesel Litres",
+            "description": "Litres of diesel filled in the period."
+          },
           "other_paise": {
             "type": "integer",
             "title": "Other Paise",
-            "description": "Other approved expenses."
+            "description": "Other approved expenses (excluding diesel)."
           }
         },
         "type": "object",
         "required": [
           "wages_paise",
           "maintenance_paise",
+          "diesel_paise",
+          "diesel_litres",
           "other_paise"
         ],
         "title": "CostBreakdown",
         "examples": [
           {
+            "diesel_litres": "850.0",
+            "diesel_paise": 80000,
             "maintenance_paise": 50000,
             "other_paise": 0,
             "wages_paise": 120000
@@ -15812,7 +17092,8 @@
               "payroll.read",
               "analytics.read",
               "settings.write",
-              "users.manage"
+              "users.manage",
+              "feedback.manage"
             ],
             "queue_override_reasons": [
               "medical_urgency",
@@ -15909,6 +17190,8 @@
               "onboard_details",
               "staff_message",
               "ask_missing",
+              "feedback_request",
+              "feedback_thanks",
               "slot_options",
               "invalid_choice",
               "cash_noted"
@@ -16330,7 +17613,7 @@
           "category": {
             "type": "string",
             "title": "Category",
-            "description": "Category."
+            "description": "Category. Use 'diesel' for a diesel fill (seasonal, per machine)."
           },
           "amount_paise": {
             "type": "integer",
@@ -16355,6 +17638,22 @@
             ],
             "title": "Note",
             "description": "Note."
+          },
+          "litres": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Litres",
+            "description": "Litres filled (diesel only)."
           }
         },
         "type": "object",
@@ -16419,6 +17718,18 @@
             ],
             "title": "Note",
             "description": "Note."
+          },
+          "litres": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Litres",
+            "description": "Litres filled (diesel only)."
           },
           "approved": {
             "type": "boolean",
@@ -16989,6 +18300,632 @@
           }
         ]
       },
+      "FeedbackChannel": {
+        "type": "string",
+        "enum": [
+          "whatsapp_text",
+          "whatsapp_voice",
+          "call",
+          "walk_in"
+        ],
+        "title": "FeedbackChannel"
+      },
+      "FeedbackIn": {
+        "properties": {
+          "farmer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Id",
+            "description": "Farmer (or give phone)."
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone",
+            "description": "Farmer phone when not in the system."
+          },
+          "booking_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Id",
+            "description": "Booking the feedback is about."
+          },
+          "channel": {
+            "$ref": "#/components/schemas/FeedbackChannel",
+            "description": "call or walk_in."
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "1 to 5 stars."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "description": "What the farmer said."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags",
+            "description": "Override the AI tags."
+          },
+          "sentiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sentiment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Override the AI sentiment."
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At",
+            "description": "When it was said (defaults to now)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "text"
+        ],
+        "title": "FeedbackIn",
+        "examples": [
+          {
+            "channel": "call",
+            "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+            "rating": 3,
+            "tags": [
+              "price"
+            ],
+            "text": "रेट ज्यादा लगा"
+          }
+        ]
+      },
+      "FeedbackOrigin": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "manual"
+        ],
+        "title": "FeedbackOrigin"
+      },
+      "FeedbackOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Feedback id."
+          },
+          "farmer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Id",
+            "description": "Farmer, if known."
+          },
+          "farmer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Farmer Name",
+            "description": "Farmer name."
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone",
+            "description": "Farmer phone."
+          },
+          "village_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Village Id",
+            "description": "Village."
+          },
+          "village_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Village Name",
+            "description": "Village name."
+          },
+          "service_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Code",
+            "description": "Service the feedback is about."
+          },
+          "service_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Name",
+            "description": "Service name."
+          },
+          "booking_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Id",
+            "description": "Related booking."
+          },
+          "booking_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Ref",
+            "description": "Booking reference."
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id",
+            "description": "Related job."
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackChannel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the feedback arrived."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/FeedbackOrigin",
+            "description": "auto = WhatsApp request after a verified job, manual = staff entry."
+          },
+          "state": {
+            "$ref": "#/components/schemas/FeedbackState",
+            "description": "requested = waiting for the farmer's answer."
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "1 to 5 stars."
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Typed text."
+          },
+          "transcript": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transcript",
+            "description": "Speech-to-text transcript of a voice note."
+          },
+          "audio_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url",
+            "description": "Presigned voice-note URL (short lived)."
+          },
+          "sentiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sentiment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI sentiment."
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Topics: price, quality, delay, operator, availability, payment, communication, other."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary",
+            "description": "One-line English summary."
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At",
+            "description": "When the WhatsApp request was queued."
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At",
+            "description": "When the answer arrived."
+          },
+          "recorded_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded By",
+            "description": "Staff user who entered it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Row created."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "origin",
+          "state",
+          "tags",
+          "created_at"
+        ],
+        "title": "FeedbackOut",
+        "examples": [
+          {
+            "booking_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+            "booking_ref": "BK-5001",
+            "channel": "whatsapp_voice",
+            "created_at": "2026-12-19T03:30:00Z",
+            "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+            "farmer_name": "Ramesh Patel",
+            "id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+            "job_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+            "origin": "auto",
+            "phone": "+919826012345",
+            "rating": 4,
+            "received_at": "2026-12-19T03:30:00Z",
+            "requested_at": "2026-12-19T03:30:00Z",
+            "sentiment": "positive",
+            "service_code": "rotavator",
+            "service_name": "Rotavator",
+            "state": "received",
+            "summary": "Good work but arrived late.",
+            "tags": [
+              "quality",
+              "delay"
+            ],
+            "transcript": "4 काम अच्छा था पर देर हुई",
+            "village_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+            "village_name": "Rampura"
+          }
+        ]
+      },
+      "FeedbackOutPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FeedbackOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Items of this page, in the list's documented sort order."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Opaque cursor for the next page; null on the last page."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "FeedbackOutPage",
+        "examples": [
+          {
+            "items": [
+              {
+                "booking_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+                "booking_ref": "BK-5001",
+                "channel": "whatsapp_voice",
+                "created_at": "2026-12-19T03:30:00Z",
+                "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+                "farmer_name": "Ramesh Patel",
+                "id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+                "job_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+                "origin": "auto",
+                "phone": "+919826012345",
+                "rating": 4,
+                "received_at": "2026-12-19T03:30:00Z",
+                "requested_at": "2026-12-19T03:30:00Z",
+                "sentiment": "positive",
+                "service_code": "rotavator",
+                "service_name": "Rotavator",
+                "state": "received",
+                "summary": "Good work but arrived late.",
+                "tags": [
+                  "quality",
+                  "delay"
+                ],
+                "transcript": "4 काम अच्छा था पर देर हुई",
+                "village_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+                "village_name": "Rampura"
+              }
+            ]
+          }
+        ]
+      },
+      "FeedbackPatch": {
+        "properties": {
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags",
+            "description": "Corrected tags."
+          },
+          "sentiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sentiment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Corrected sentiment."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary",
+            "description": "Corrected summary."
+          }
+        },
+        "type": "object",
+        "title": "FeedbackPatch",
+        "examples": [
+          {
+            "sentiment": "negative",
+            "tags": [
+              "price"
+            ]
+          }
+        ]
+      },
+      "FeedbackRequestIn": {
+        "properties": {
+          "booking_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Booking Id",
+            "description": "Booking to (re)send the WhatsApp feedback request for."
+          }
+        },
+        "type": "object",
+        "required": [
+          "booking_id"
+        ],
+        "title": "FeedbackRequestIn",
+        "examples": [
+          {
+            "booking_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01"
+          }
+        ]
+      },
+      "FeedbackRequestOut": {
+        "properties": {
+          "feedback_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Feedback Id",
+            "description": "Feedback row waiting for the answer."
+          },
+          "queued": {
+            "type": "boolean",
+            "title": "Queued",
+            "description": "WhatsApp message queued."
+          }
+        },
+        "type": "object",
+        "required": [
+          "feedback_id",
+          "queued"
+        ],
+        "title": "FeedbackRequestOut",
+        "examples": [
+          {
+            "feedback_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+            "queued": true
+          }
+        ]
+      },
+      "FeedbackState": {
+        "type": "string",
+        "enum": [
+          "requested",
+          "received"
+        ],
+        "title": "FeedbackState"
+      },
       "FieldError": {
         "properties": {
           "field": {
@@ -17398,6 +19335,8 @@
               {
                 "contribution_paise": 1100000,
                 "cost_breakdown": {
+                  "diesel_litres": "850.0",
+                  "diesel_paise": 80000,
                   "maintenance_paise": 50000,
                   "other_paise": 0,
                   "wages_paise": 120000
@@ -17606,6 +19545,222 @@
                 "utilisation_pct": 61.2
               }
             ]
+          }
+        ]
+      },
+      "FocusArea": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "Finding type."
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity",
+            "description": "high, medium or low."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Plain-language finding."
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Suggested next step."
+          },
+          "service_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Code",
+            "description": "Service concerned."
+          },
+          "village_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Village Id",
+            "description": "Village concerned."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "severity",
+          "title",
+          "detail"
+        ],
+        "title": "FocusArea",
+        "examples": [
+          {
+            "detail": "4 answers.",
+            "kind": "low_rating_service",
+            "service_code": "combine",
+            "severity": "high",
+            "title": "Combine is rated lowest (2.5 of 5)"
+          }
+        ]
+      },
+      "ForecastItem": {
+        "properties": {
+          "farmer_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Farmer Id",
+            "description": "Farmer."
+          },
+          "farmer_name": {
+            "type": "string",
+            "title": "Farmer Name",
+            "description": "Farmer name."
+          },
+          "service_code": {
+            "$ref": "#/components/schemas/ServiceCode",
+            "description": "Service likely to be booked."
+          },
+          "village": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VillageRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Village the work is usually done in."
+          },
+          "expected_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Expected From",
+            "description": "Start of the likely booking window."
+          },
+          "expected_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Expected To",
+            "description": "End of the likely booking window."
+          },
+          "expected_acres": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Acres",
+            "description": "Typical area."
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "description": "0..1 confidence in this prediction."
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "Why, in one short sentence, based on the farmer's past pattern."
+          }
+        },
+        "type": "object",
+        "required": [
+          "farmer_id",
+          "farmer_name",
+          "service_code",
+          "expected_from",
+          "expected_to",
+          "confidence",
+          "reason"
+        ],
+        "title": "ForecastItem",
+        "examples": [
+          {
+            "confidence": 0.7,
+            "expected_acres": "8.0",
+            "expected_from": "2027-06-20",
+            "expected_to": "2027-06-27",
+            "farmer_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+            "farmer_name": "Sreenivas",
+            "reason": "Booked every June for the last two seasons.",
+            "service_code": "seed_drill"
+          }
+        ]
+      },
+      "ForecastOut": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At",
+            "description": "When this forecast was computed (it is recomputed on every request)."
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "'ai' when the language model crafted it, 'pattern' for the deterministic history-based fallback."
+          },
+          "season": {
+            "type": "string",
+            "title": "Season",
+            "description": "Season the forecast covers."
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "description": "One or two sentences summarising expected demand."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Likely bookings, soonest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "source",
+          "season",
+          "summary",
+          "items"
+        ],
+        "title": "ForecastOut",
+        "examples": [
+          {
+            "generated_at": "2026-12-19T03:30:00Z",
+            "items": [
+              {
+                "confidence": 0.7,
+                "expected_acres": "8.0",
+                "expected_from": "2027-06-20",
+                "expected_to": "2027-06-27",
+                "farmer_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+                "farmer_name": "Sreenivas",
+                "reason": "Booked every June for the last two seasons.",
+                "service_code": "seed_drill"
+              }
+            ],
+            "season": "kharif-2027",
+            "source": "ai",
+            "summary": "Seed drill demand is expected to peak in late June."
           }
         ]
       },
@@ -18043,6 +20198,115 @@
                 "village_name": "Rampur"
               }
             ]
+          }
+        ]
+      },
+      "InsightsOut": {
+        "properties": {
+          "range": {
+            "type": "string",
+            "title": "Range",
+            "description": "today, week, season or custom."
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From",
+            "description": "First day."
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To",
+            "description": "Last day."
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals",
+            "description": "Headline numbers."
+          },
+          "by_service": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array",
+            "title": "By Service",
+            "description": "Per service: feedback vs bookings and revenue."
+          },
+          "by_village": {
+            "items": {
+              "$ref": "#/components/schemas/Breakdown"
+            },
+            "type": "array",
+            "title": "By Village",
+            "description": "Per village."
+          },
+          "tag_counts": {
+            "items": {
+              "$ref": "#/components/schemas/TagCount"
+            },
+            "type": "array",
+            "title": "Tag Counts",
+            "description": "Tag frequencies."
+          },
+          "weekly_trend": {
+            "items": {
+              "$ref": "#/components/schemas/WeekPoint"
+            },
+            "type": "array",
+            "title": "Weekly Trend",
+            "description": "Answers and rating per week."
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelCount"
+            },
+            "type": "array",
+            "title": "Channels",
+            "description": "Answers per channel."
+          },
+          "focus_areas": {
+            "items": {
+              "$ref": "#/components/schemas/FocusArea"
+            },
+            "type": "array",
+            "title": "Focus Areas",
+            "description": "Ranked deterministic findings: where to focus."
+          }
+        },
+        "type": "object",
+        "required": [
+          "range",
+          "date_from",
+          "date_to",
+          "totals",
+          "by_service",
+          "by_village",
+          "tag_counts",
+          "weekly_trend",
+          "channels",
+          "focus_areas"
+        ],
+        "title": "InsightsOut",
+        "examples": [
+          {
+            "by_service": [],
+            "by_village": [],
+            "channels": [],
+            "date_from": "2026-12-14",
+            "date_to": "2026-12-20",
+            "focus_areas": [],
+            "range": "week",
+            "tag_counts": [],
+            "totals": {
+              "avg_rating": 4.1,
+              "negative": 1,
+              "neutral": 1,
+              "positive": 4,
+              "received": 6,
+              "requested": 10,
+              "response_rate": 0.6
+            },
+            "weekly_trend": []
           }
         ]
       },
@@ -20088,8 +22352,8 @@
         "title": "LoginIn",
         "examples": [
           {
-            "password": "manager123",
-            "username": "manager@dharti.local"
+            "password": "correct-horse-battery",
+            "username": "manager@example.com"
           }
         ]
       },
@@ -20173,6 +22437,8 @@
           {
             "contribution_paise": 1100000,
             "cost_breakdown": {
+              "diesel_litres": "850.0",
+              "diesel_paise": 80000,
               "maintenance_paise": 50000,
               "other_paise": 0,
               "wages_paise": 120000
@@ -20254,6 +22520,12 @@
             "type": "string",
             "title": "Language",
             "description": "Preferred UI language: 'en' or 'hi'."
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password",
+            "description": "True while the account still uses a weak or default password; the UI forces a change.",
+            "default": false
           }
         },
         "type": "object",
@@ -20992,7 +23264,7 @@
         "examples": [
           {
             "phone": "+919000000101",
-            "pin": "1234"
+            "pin": "4821"
           }
         ]
       },
@@ -21883,7 +24155,8 @@
           "payroll.read",
           "analytics.read",
           "settings.write",
-          "users.manage"
+          "users.manage",
+          "feedback.manage"
         ],
         "title": "Permission"
       },
@@ -21993,6 +24266,18 @@
       },
       "PublicBillLine": {
         "properties": {
+          "invoice_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Number",
+            "description": "Bill number this line belongs to (one bill per task per day)."
+          },
           "date": {
             "type": "string",
             "format": "date",
@@ -22028,6 +24313,29 @@
             "type": "integer",
             "title": "Amount Paise",
             "description": "Amount."
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "Line kind (service, tool_rent, late_days, damage, group_discount, adjustment)."
+          },
+          "work": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicWorkDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Work-done details for machine jobs (meter, area, operator)."
           }
         },
         "type": "object",
@@ -22045,11 +24353,27 @@
           {
             "amount_paise": 400000,
             "date": "2026-12-19",
+            "kind": "service",
             "qty": "4.0",
             "rate_paise": 100000,
             "service_en": "Tractor + Rotavator",
             "service_hi": "ट्रैक्टर + रोटावेटर",
-            "unit_hi": "घंटा"
+            "unit_hi": "घंटा",
+            "work": {
+              "acres_done": "3.000",
+              "booking_ref": "B-5012",
+              "confirm_method": "otp",
+              "ended_at": "2026-12-19T03:30:00Z",
+              "field_label": "Nadi wala khet",
+              "implement": "Rotavator 6 ft",
+              "machine": "Mahindra 575 DI (T-01)",
+              "meter_end": "1205.0",
+              "meter_hours": "5.0",
+              "meter_start": "1200.0",
+              "non_billable_minutes": 60,
+              "operator": "Suresh Yadav",
+              "started_at": "2026-12-19T03:30:00Z"
+            }
           }
         ]
       },
@@ -22076,6 +24400,14 @@
             "type": "string",
             "title": "Phone Masked",
             "description": "Masked phone."
+          },
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/PublicInvoiceCard"
+            },
+            "type": "array",
+            "title": "Invoices",
+            "description": "One card per bill (per task per day), highest bill number first."
           },
           "lines": {
             "items": {
@@ -22154,11 +24486,27 @@
               {
                 "amount_paise": 400000,
                 "date": "2026-12-19",
+                "kind": "service",
                 "qty": "4.0",
                 "rate_paise": 100000,
                 "service_en": "Tractor + Rotavator",
                 "service_hi": "ट्रैक्टर + रोटावेटर",
-                "unit_hi": "घंटा"
+                "unit_hi": "घंटा",
+                "work": {
+                  "acres_done": "3.000",
+                  "booking_ref": "B-5012",
+                  "confirm_method": "otp",
+                  "ended_at": "2026-12-19T03:30:00Z",
+                  "field_label": "Nadi wala khet",
+                  "implement": "Rotavator 6 ft",
+                  "machine": "Mahindra 575 DI (T-01)",
+                  "meter_end": "1205.0",
+                  "meter_hours": "5.0",
+                  "meter_start": "1200.0",
+                  "non_billable_minutes": 60,
+                  "operator": "Suresh Yadav",
+                  "started_at": "2026-12-19T03:30:00Z"
+                }
               }
             ],
             "paid_paise": 300000,
@@ -22175,6 +24523,85 @@
             "upi_id": "dhartiagri@upi",
             "upi_qr_payload": "upi://pay?pa=dhartiagri@upi&am=9700",
             "village": "Rampur"
+          }
+        ]
+      },
+      "PublicInvoiceCard": {
+        "properties": {
+          "number": {
+            "type": "string",
+            "title": "Number",
+            "description": "Bill number."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "Day the work was done."
+          },
+          "services_hi": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Services Hi",
+            "description": "Services billed, Hindi."
+          },
+          "services_en": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Services En",
+            "description": "Services billed, English."
+          },
+          "total_paise": {
+            "type": "integer",
+            "title": "Total Paise",
+            "description": "Bill total."
+          },
+          "paid_paise": {
+            "type": "integer",
+            "title": "Paid Paise",
+            "description": "Paid against this bill."
+          },
+          "balance_paise": {
+            "type": "integer",
+            "title": "Balance Paise",
+            "description": "Still to pay on this bill."
+          },
+          "upi_qr_payload": {
+            "type": "string",
+            "title": "Upi Qr Payload",
+            "description": "UPI deep link for exactly this bill."
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "date",
+          "services_hi",
+          "services_en",
+          "total_paise",
+          "paid_paise",
+          "balance_paise",
+          "upi_qr_payload"
+        ],
+        "title": "PublicInvoiceCard",
+        "examples": [
+          {
+            "balance_paise": 400000,
+            "date": "2026-12-19",
+            "number": "INV-12",
+            "paid_paise": 0,
+            "services_en": [
+              "Seed Drill"
+            ],
+            "services_hi": [
+              "सीड ड्रिल"
+            ],
+            "total_paise": 400000,
+            "upi_qr_payload": "upi://pay?pa=dhartiagri@upi&am=4000&cu=INR"
           }
         ]
       },
@@ -22312,6 +24739,189 @@
             "service_code": "seed_drill",
             "service_hi": "सीड ड्रिल",
             "updated_at": "2026-12-19T03:30:00Z"
+          }
+        ]
+      },
+      "PublicWorkDetail": {
+        "properties": {
+          "booking_ref": {
+            "type": "string",
+            "title": "Booking Ref",
+            "description": "Booking reference."
+          },
+          "field_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Label",
+            "description": "Field name."
+          },
+          "machine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machine",
+            "description": "Machine used."
+          },
+          "implement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Implement",
+            "description": "Implement used."
+          },
+          "operator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator",
+            "description": "Operator name."
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "Work started."
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "Work ended."
+          },
+          "meter_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meter Start",
+            "description": "Hour meter at start."
+          },
+          "meter_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meter End",
+            "description": "Hour meter at end."
+          },
+          "meter_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meter Hours",
+            "description": "Meter hours (end minus start)."
+          },
+          "non_billable_minutes": {
+            "type": "integer",
+            "title": "Non Billable Minutes",
+            "description": "Approved non-billable downtime (not charged).",
+            "default": 0
+          },
+          "acres_done": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acres Done",
+            "description": "Area recorded by the operator, acres."
+          },
+          "confirm_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Method",
+            "description": "How the farmer confirmed (otp, tap_photo)."
+          },
+          "field_photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Photo Url",
+            "description": "Signed URL of the finished-field photo (short-lived)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "booking_ref"
+        ],
+        "title": "PublicWorkDetail",
+        "examples": [
+          {
+            "acres_done": "3.000",
+            "booking_ref": "B-5012",
+            "confirm_method": "otp",
+            "ended_at": "2026-12-19T03:30:00Z",
+            "field_label": "Nadi wala khet",
+            "implement": "Rotavator 6 ft",
+            "machine": "Mahindra 575 DI (T-01)",
+            "meter_end": "1205.0",
+            "meter_hours": "5.0",
+            "meter_start": "1200.0",
+            "non_billable_minutes": 60,
+            "operator": "Suresh Yadav",
+            "started_at": "2026-12-19T03:30:00Z"
           }
         ]
       },
@@ -22936,15 +25546,19 @@
       "RefreshIn": {
         "properties": {
           "refresh_token": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Refresh Token",
-            "description": "Refresh token from login."
+            "description": "Refresh token from login. Browsers send none: the HttpOnly session cookie is used instead."
           }
         },
         "type": "object",
-        "required": [
-          "refresh_token"
-        ],
         "title": "RefreshIn",
         "examples": [
           {
@@ -24399,6 +27013,8 @@
               {
                 "contribution_paise": 1100000,
                 "cost_breakdown": {
+                  "diesel_litres": "850.0",
+                  "diesel_paise": 80000,
                   "maintenance_paise": 50000,
                   "other_paise": 0,
                   "wages_paise": 120000
@@ -24464,6 +27080,15 @@
             ]
           }
         ]
+      },
+      "Sentiment": {
+        "type": "string",
+        "enum": [
+          "positive",
+          "neutral",
+          "negative"
+        ],
+        "title": "Sentiment"
       },
       "ServiceCode": {
         "type": "string",
@@ -24797,6 +27422,11 @@
             "title": "Farmer Language",
             "description": "Language of WhatsApp messages to farmers: hi (default) or en (for testing)."
           },
+          "feedback_delay_minutes": {
+            "type": "integer",
+            "title": "Feedback Delay Minutes",
+            "description": "Minutes after a job is verified before the WhatsApp feedback request is sent."
+          },
           "surge": {
             "$ref": "#/components/schemas/SurgeOut",
             "description": "Surge mode state."
@@ -24819,6 +27449,7 @@
           "tax_rate_pct",
           "upi_id",
           "farmer_language",
+          "feedback_delay_minutes",
           "surge"
         ],
         "title": "SettingsOut",
@@ -24830,6 +27461,7 @@
             "depot_lng": 75.8937,
             "downtime_default_billable": false,
             "farmer_language": "hi",
+            "feedback_delay_minutes": 120,
             "holidays": [
               "2026-12-25"
             ],
@@ -25033,6 +27665,20 @@
             ],
             "title": "Farmer Language",
             "description": "hi or en."
+          },
+          "feedback_delay_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10080.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feedback Delay Minutes",
+            "description": "Delay before the feedback request."
           }
         },
         "type": "object",
@@ -25912,6 +28558,32 @@
           }
         ]
       },
+      "StreamTicketOut": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "title": "Ticket",
+            "description": "Single-purpose token valid for 60 seconds, passed as ?ticket= to /stream (never put the access token in a URL)."
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In",
+            "description": "Seconds until the ticket expires."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket",
+          "expires_in"
+        ],
+        "title": "StreamTicketOut",
+        "examples": [
+          {
+            "expires_in": 60,
+            "ticket": "eyJhbGciOiJIUzI1NiJ9.stream"
+          }
+        ]
+      },
       "SubsidyIn": {
         "properties": {
           "resource_id": {
@@ -26576,6 +29248,32 @@
         ],
         "title": "SyncStatus"
       },
+      "TagCount": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag",
+            "description": "Tag."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Occurrences."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag",
+          "count"
+        ],
+        "title": "TagCount",
+        "examples": [
+          {
+            "count": 3,
+            "tag": "price"
+          }
+        ]
+      },
       "TariffIn": {
         "properties": {
           "service_code": {
@@ -26765,6 +29463,8 @@
           "onboard_details",
           "staff_message",
           "ask_missing",
+          "feedback_request",
+          "feedback_thanks",
           "slot_options",
           "invalid_choice",
           "cash_noted"
@@ -27740,6 +30440,79 @@
           }
         ]
       },
+      "Totals": {
+        "properties": {
+          "requested": {
+            "type": "integer",
+            "title": "Requested",
+            "description": "Automatic requests sent in the range."
+          },
+          "received": {
+            "type": "integer",
+            "title": "Received",
+            "description": "Answers received in the range."
+          },
+          "response_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Rate",
+            "description": "Auto answers divided by requests, 0..1."
+          },
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating",
+            "description": "Average stars."
+          },
+          "positive": {
+            "type": "integer",
+            "title": "Positive",
+            "description": "Positive answers."
+          },
+          "neutral": {
+            "type": "integer",
+            "title": "Neutral",
+            "description": "Neutral answers."
+          },
+          "negative": {
+            "type": "integer",
+            "title": "Negative",
+            "description": "Negative answers."
+          }
+        },
+        "type": "object",
+        "required": [
+          "requested",
+          "received",
+          "positive",
+          "neutral",
+          "negative"
+        ],
+        "title": "Totals",
+        "examples": [
+          {
+            "avg_rating": 4.1,
+            "negative": 1,
+            "neutral": 1,
+            "positive": 4,
+            "received": 6,
+            "requested": 10,
+            "response_rate": 0.6
+          }
+        ]
+      },
       "UploadUrlIn": {
         "properties": {
           "purpose": {
@@ -27920,7 +30693,7 @@
             "language": "hi",
             "name": "Suresh Yadav",
             "phone": "+919000000111",
-            "pin": "1234",
+            "pin": "4821",
             "resource_id": "6e7f8091-a2b3-4cd4-9e5f-607182930c01",
             "role": "operator"
           }
@@ -28591,6 +31364,45 @@
           }
         ]
       },
+      "WeekPoint": {
+        "properties": {
+          "week": {
+            "type": "string",
+            "title": "Week",
+            "description": "ISO week (IST)."
+          },
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating",
+            "description": "Average stars."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Answers."
+          }
+        },
+        "type": "object",
+        "required": [
+          "week",
+          "count"
+        ],
+        "title": "WeekPoint",
+        "examples": [
+          {
+            "avg_rating": 4.2,
+            "count": 5,
+            "week": "2026-W51"
+          }
+        ]
+      },
       "WriteOffIn": {
         "properties": {
           "farmer_id": {
@@ -28624,27 +31436,6 @@
             "amount_paise": 5000,
             "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
             "reason": "Rounding"
-          }
-        ]
-      },
-      "ChatSendIn": {
-        "properties": {
-          "text": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Text",
-            "description": "Free-text message from staff, sent to the farmer on WhatsApp."
-          }
-        },
-        "type": "object",
-        "required": [
-          "text"
-        ],
-        "title": "ChatSendIn",
-        "examples": [
-          {
-            "text": "Namaste, aapki mashin kal subah 8 baje pahunch jayegi."
           }
         ]
       }

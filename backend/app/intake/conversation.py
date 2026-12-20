@@ -73,7 +73,7 @@ async def ask_missing(db, r: Request) -> bool:
     from app.notify.templates import MISSING_ASK
     asks = [k for k in ("service_code", "village_id", "acres", "preferred_from") if k in (r.missing_fields or [])]
     said_place = ((r.extracted or {}).get("fields", {}).get("location") or {}).get("value")
-    if said_place:  # they told us the place but it is not in our village list: staff add it, asking again would loop
+    if said_place:
         asks = [k for k in asks if k != "village_id"]
     if not asks:
         return False
@@ -92,7 +92,11 @@ async def handle(db, ev: InboundEvent, transcript: str, stt_name: str) -> bool:
     'Returns True when the message was an answer inside an open dialogue.'
     c = await get(db, ev.phone)
     if c is None:
-        return False
+        from app.feedback import service as fb
+        if (pending := await fb.open_request(db, ev.phone)) is not None:
+            await fb.answer(db, pending, ev, transcript)
+            return True
+        return await _reply_one(db, ev, transcript)
     farmer = (await db.execute(select(Farmer).where(Farmer.phone == ev.phone))).scalar_one_or_none()
     fid = farmer and farmer.id
     if c.step == "ask_details":
@@ -103,7 +107,7 @@ async def handle(db, ev: InboundEvent, transcript: str, stt_name: str) -> bool:
     if c.step == "pick_slot":
         n = choice(transcript)
         if n is None:
-            await _end(db, ev.phone)  # a new message, not an answer: handle it normally
+            await _end(db, ev.phone)
             return False
         slots = c.data["slots"]
         if n == 0:
@@ -157,3 +161,36 @@ async def book(db, request_id: uuid.UUID, start: datetime | None = None, resourc
     day = fmt_ist(start, "%d/%m") if start else (pref.strftime("%d/%m") if pref else "")
     await queue_message(db, phone, TemplateKey.slot_options, {"ref": ref, "date": day, "options": _slot_opts(offer)}, farmer_id,
                         dedupe_key=f"slot_options:{request_id}:{offer[0]['start']}")
+
+
+async def _reply_one(db, ev: InboundEvent, transcript: str) -> bool:
+    '''"Send 1": the last message we sent decides the meaning. confirmed -> cancel that booking, straw_reaper_offer -> book it.'''
+    if choice(transcript) != 1:
+        return False
+    from app.notify.models import OutboxMessage
+    last = (await db.execute(select(OutboxMessage).where(
+        OutboxMessage.to_phone == ev.phone, OutboxMessage.template.in_([TemplateKey.confirmed.value, TemplateKey.straw_reaper_offer.value]))
+        .order_by(OutboxMessage.created_at.desc()).limit(1))).scalar_one_or_none()
+    any_last = (await db.execute(select(OutboxMessage.template).where(OutboxMessage.to_phone == ev.phone)
+                                 .order_by(OutboxMessage.created_at.desc()).limit(1))).scalar_one_or_none()
+    if last is None or any_last != last.template:
+        return False
+    r = (await db.execute(select(Request).where(Request.ref == last.params.get("ref")))).scalar_one_or_none()
+    if r is None:
+        return False
+    if last.template == TemplateKey.straw_reaper_offer.value:
+        await book(db, r.id)
+        return True
+    from app.core.enums import BookingState
+    from app.scheduling.models import Booking
+    from app.scheduling.service import transition
+    b = (await db.execute(select(Booking).where(Booking.request_id == r.id))).scalar_one_or_none()
+    if b is None:
+        return False
+    try:
+        async with db.begin_nested():
+            await transition(db, None, b, BookingState.cancelled, "Cancelled by farmer on WhatsApp")
+    except AppError as e:
+        log.info("cancel by reply refused for %s: %s", b.ref, e.message)
+        return False
+    return True

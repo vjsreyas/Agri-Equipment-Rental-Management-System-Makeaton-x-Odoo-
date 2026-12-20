@@ -81,8 +81,76 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Exchange a refresh token for new tokens */
+        /** Exchange a refresh token (body or HttpOnly cookie) for new tokens */
         post: operations["refresh_api_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End this device's session and clear the cookie */
+        post: operations["logout_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign out of every device */
+        post: operations["logout_all_api_v1_auth_logout_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change your password (operators: PIN); signs out other devices */
+        post: operations["change_password_api_v1_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/stream-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 60 s ticket for the SSE stream (keeps the access token out of URLs) */
+        post: operations["stream_ticket_api_v1_auth_stream_ticket_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -389,7 +457,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Unified inbox sorted by original receipt time (oldest first) */
+        /** Unified inbox, newest first by default (order=oldest for the fairness view); q searches name, phone, ref, notes, transcript */
         get: operations["inbox_api_v1_inbox_get"];
         put?: never;
         post?: never;
@@ -410,7 +478,7 @@ export interface paths {
         get: operations["chats_api_v1_chats_get"];
         put?: never;
         post?: never;
-        /** Owner only: delete every WhatsApp chat, inbound event, callback and open dialogue */
+        /** Owner only: delete all chats plus every farmer, request, booking, job, bill and payment */
         delete: operations["clear_chats_api_v1_chats_delete"];
         options?: never;
         head?: never;
@@ -428,6 +496,23 @@ export interface paths {
         get: operations["chat_thread_api_v1_chats__phone__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chats/{phone}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manager sends a free-text WhatsApp message to a farmer */
+        post: operations["chat_send_api_v1_chats__phone__messages_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1299,7 +1384,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Invoices (newest first) */
+        /** Invoices, highest bill number first */
         get: operations["list_invoices_api_v1_invoices_get"];
         put?: never;
         post?: never;
@@ -1585,6 +1670,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/forecast/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Likely bookings this season, crafted live from each farmer's past pattern (AI when enabled) */
+        get: operations["forecast_bookings_api_v1_forecast_bookings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/analytics/today": {
         parameters: {
             query?: never;
@@ -1779,7 +1881,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Server-sent events. Auth: Bearer header or ?access_token= */
+        /** Server-sent events. Auth: Bearer header or a 60 s ?ticket= from POST /auth/stream-ticket */
         get: operations["sse_api_v1_stream_get"];
         put?: never;
         post?: never;
@@ -1787,6 +1889,75 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Farmer feedback, newest first */
+        get: operations["list_feedback_api_v1_feedback_get"];
+        put?: never;
+        /** Record feedback taken on a call or walk-in */
+        post: operations["create_api_v1_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Feedback insights and ranked focus areas */
+        get: operations["insights_api_v1_feedback_insights_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send the WhatsApp feedback request again for a booking */
+        post: operations["request_again_api_v1_feedback_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/feedback/{feedback_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Fix tags, sentiment or summary */
+        patch: operations["patch_api_v1_feedback__feedback_id__patch"];
         trace?: never;
     };
     "/api/v1/health": {
@@ -1817,23 +1988,6 @@ export interface paths {
         get: operations["ready_api_v1_ready_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/chats/{phone}/messages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Manager sends a free-text WhatsApp message to a farmer */
-        post: operations["chat_send_api_v1_chats__phone__messages_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2666,6 +2820,60 @@ export interface components {
             created_at: string;
         };
         /**
+         * Breakdown
+         * @example {
+         *       "avg_rating": 3.5,
+         *       "bookings": 12,
+         *       "feedback_count": 4,
+         *       "key": "rotavator",
+         *       "name": "Rotavator",
+         *       "revenue_paise": 1800000,
+         *       "top_tags": [
+         *         {
+         *           "count": 2,
+         *           "tag": "price"
+         *         }
+         *       ]
+         *     }
+         */
+        Breakdown: {
+            /**
+             * Key
+             * @description Service code or village id.
+             */
+            key: string;
+            /**
+             * Name
+             * @description Display name.
+             */
+            name: string;
+            /**
+             * Bookings
+             * @description Bookings in the range.
+             */
+            bookings: number;
+            /**
+             * Revenue Paise
+             * @description Invoiced revenue in paise.
+             */
+            revenue_paise: number;
+            /**
+             * Avg Rating
+             * @description Average stars.
+             */
+            avg_rating?: number | null;
+            /**
+             * Feedback Count
+             * @description Answers received.
+             */
+            feedback_count: number;
+            /**
+             * Top Tags
+             * @description Most frequent tags.
+             */
+            top_tags: components["schemas"]["TagCount"][];
+        };
+        /**
          * BreakdownIn
          * @example {
          *       "client_key": "dev1-bd-1",
@@ -2930,6 +3138,44 @@ export interface components {
          */
         CallbackReason: "missed_call" | "unclear_message" | "low_confidence" | "tool_overdue" | "outbox_failed" | "voice_dropped";
         /**
+         * ChangePasswordIn
+         * @example {
+         *       "current_password": "old secret",
+         *       "new_password": "a-much-longer-new-one-7"
+         *     }
+         */
+        ChangePasswordIn: {
+            /**
+             * Current Password
+             * @description Current password (operators: current PIN).
+             */
+            current_password: string;
+            /**
+             * New Password
+             * @description New password, at least 10 characters mixing letters and a digit or symbol (operators: 4-6 digit PIN).
+             */
+            new_password: string;
+        };
+        /**
+         * ChannelCount
+         * @example {
+         *       "channel": "call",
+         *       "count": 3
+         *     }
+         */
+        ChannelCount: {
+            /**
+             * Channel
+             * @description Channel.
+             */
+            channel: string;
+            /**
+             * Count
+             * @description Responses.
+             */
+            count: number;
+        };
+        /**
          * ChatMessage
          * @example {
          *       "at": "2026-12-19T03:30:00Z",
@@ -3019,6 +3265,19 @@ export interface components {
              * @description Opaque cursor for the next page; null on the last page.
              */
             next_cursor?: string | null;
+        };
+        /**
+         * ChatSendIn
+         * @example {
+         *       "text": "Namaste, aapki mashin kal subah 8 baje pahunch jayegi."
+         *     }
+         */
+        ChatSendIn: {
+            /**
+             * Text
+             * @description Free-text message from staff, sent to the farmer on WhatsApp.
+             */
+            text: string;
         };
         /**
          * ChatThread
@@ -3381,6 +3640,8 @@ export interface components {
         /**
          * CostBreakdown
          * @example {
+         *       "diesel_litres": "850.0",
+         *       "diesel_paise": 80000,
          *       "maintenance_paise": 50000,
          *       "other_paise": 0,
          *       "wages_paise": 120000
@@ -3398,8 +3659,18 @@ export interface components {
              */
             maintenance_paise: number;
             /**
+             * Diesel Paise
+             * @description Diesel fills in the period (seasonal entries, owner-approved).
+             */
+            diesel_paise: number;
+            /**
+             * Diesel Litres
+             * @description Litres of diesel filled in the period.
+             */
+            diesel_litres: string;
+            /**
              * Other Paise
-             * @description Other approved expenses.
+             * @description Other approved expenses (excluding diesel).
              */
             other_paise: number;
         };
@@ -3823,7 +4094,8 @@ export interface components {
          *         "payroll.read",
          *         "analytics.read",
          *         "settings.write",
-         *         "users.manage"
+         *         "users.manage",
+         *         "feedback.manage"
          *       ],
          *       "queue_override_reasons": [
          *         "medical_urgency",
@@ -3920,6 +4192,8 @@ export interface components {
          *         "onboard_details",
          *         "staff_message",
          *         "ask_missing",
+         *         "feedback_request",
+         *         "feedback_thanks",
          *         "slot_options",
          *         "invalid_choice",
          *         "cash_noted"
@@ -4315,7 +4589,7 @@ export interface components {
             resource_id?: string | null;
             /**
              * Category
-             * @description Category.
+             * @description Category. Use 'diesel' for a diesel fill (seasonal, per machine).
              */
             category: string;
             /**
@@ -4334,6 +4608,11 @@ export interface components {
              * @description Note.
              */
             note?: string | null;
+            /**
+             * Litres
+             * @description Litres filled (diesel only).
+             */
+            litres?: number | string | null;
         };
         /**
          * ExpenseOut
@@ -4381,6 +4660,11 @@ export interface components {
              * @description Note.
              */
             note?: string | null;
+            /**
+             * Litres
+             * @description Litres filled (diesel only).
+             */
+            litres?: string | null;
             /**
              * Approved
              * @description Owner-approved (counted in running cost).
@@ -4750,6 +5034,324 @@ export interface components {
             village?: components["schemas"]["VillageRef"] | null;
         };
         /**
+         * FeedbackChannel
+         * @enum {string}
+         */
+        FeedbackChannel: "whatsapp_text" | "whatsapp_voice" | "call" | "walk_in";
+        /**
+         * FeedbackIn
+         * @example {
+         *       "channel": "call",
+         *       "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+         *       "rating": 3,
+         *       "tags": [
+         *         "price"
+         *       ],
+         *       "text": "रेट ज्यादा लगा"
+         *     }
+         */
+        FeedbackIn: {
+            /**
+             * Farmer Id
+             * @description Farmer (or give phone).
+             */
+            farmer_id?: string | null;
+            /**
+             * Phone
+             * @description Farmer phone when not in the system.
+             */
+            phone?: string | null;
+            /**
+             * Booking Id
+             * @description Booking the feedback is about.
+             */
+            booking_id?: string | null;
+            /** @description call or walk_in. */
+            channel: components["schemas"]["FeedbackChannel"];
+            /**
+             * Rating
+             * @description 1 to 5 stars.
+             */
+            rating?: number | null;
+            /**
+             * Text
+             * @description What the farmer said.
+             */
+            text: string;
+            /**
+             * Tags
+             * @description Override the AI tags.
+             */
+            tags?: string[] | null;
+            /** @description Override the AI sentiment. */
+            sentiment?: components["schemas"]["Sentiment"] | null;
+            /**
+             * Received At
+             * @description When it was said (defaults to now).
+             */
+            received_at?: string | null;
+        };
+        /**
+         * FeedbackOrigin
+         * @enum {string}
+         */
+        FeedbackOrigin: "auto" | "manual";
+        /**
+         * FeedbackOut
+         * @example {
+         *       "booking_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *       "booking_ref": "BK-5001",
+         *       "channel": "whatsapp_voice",
+         *       "created_at": "2026-12-19T03:30:00Z",
+         *       "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+         *       "farmer_name": "Ramesh Patel",
+         *       "id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *       "job_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *       "origin": "auto",
+         *       "phone": "+919826012345",
+         *       "rating": 4,
+         *       "received_at": "2026-12-19T03:30:00Z",
+         *       "requested_at": "2026-12-19T03:30:00Z",
+         *       "sentiment": "positive",
+         *       "service_code": "rotavator",
+         *       "service_name": "Rotavator",
+         *       "state": "received",
+         *       "summary": "Good work but arrived late.",
+         *       "tags": [
+         *         "quality",
+         *         "delay"
+         *       ],
+         *       "transcript": "4 काम अच्छा था पर देर हुई",
+         *       "village_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *       "village_name": "Rampura"
+         *     }
+         */
+        FeedbackOut: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Feedback id.
+             */
+            id: string;
+            /**
+             * Farmer Id
+             * @description Farmer, if known.
+             */
+            farmer_id?: string | null;
+            /**
+             * Farmer Name
+             * @description Farmer name.
+             */
+            farmer_name?: string | null;
+            /**
+             * Phone
+             * @description Farmer phone.
+             */
+            phone?: string | null;
+            /**
+             * Village Id
+             * @description Village.
+             */
+            village_id?: string | null;
+            /**
+             * Village Name
+             * @description Village name.
+             */
+            village_name?: string | null;
+            /**
+             * Service Code
+             * @description Service the feedback is about.
+             */
+            service_code?: string | null;
+            /**
+             * Service Name
+             * @description Service name.
+             */
+            service_name?: string | null;
+            /**
+             * Booking Id
+             * @description Related booking.
+             */
+            booking_id?: string | null;
+            /**
+             * Booking Ref
+             * @description Booking reference.
+             */
+            booking_ref?: string | null;
+            /**
+             * Job Id
+             * @description Related job.
+             */
+            job_id?: string | null;
+            /** @description How the feedback arrived. */
+            channel?: components["schemas"]["FeedbackChannel"] | null;
+            /** @description auto = WhatsApp request after a verified job, manual = staff entry. */
+            origin: components["schemas"]["FeedbackOrigin"];
+            /** @description requested = waiting for the farmer's answer. */
+            state: components["schemas"]["FeedbackState"];
+            /**
+             * Rating
+             * @description 1 to 5 stars.
+             */
+            rating?: number | null;
+            /**
+             * Text
+             * @description Typed text.
+             */
+            text?: string | null;
+            /**
+             * Transcript
+             * @description Speech-to-text transcript of a voice note.
+             */
+            transcript?: string | null;
+            /**
+             * Audio Url
+             * @description Presigned voice-note URL (short lived).
+             */
+            audio_url?: string | null;
+            /** @description AI sentiment. */
+            sentiment?: components["schemas"]["Sentiment"] | null;
+            /**
+             * Tags
+             * @description Topics: price, quality, delay, operator, availability, payment, communication, other.
+             */
+            tags: string[];
+            /**
+             * Summary
+             * @description One-line English summary.
+             */
+            summary?: string | null;
+            /**
+             * Requested At
+             * @description When the WhatsApp request was queued.
+             */
+            requested_at?: string | null;
+            /**
+             * Received At
+             * @description When the answer arrived.
+             */
+            received_at?: string | null;
+            /**
+             * Recorded By
+             * @description Staff user who entered it.
+             */
+            recorded_by?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             * @description Row created.
+             */
+            created_at: string;
+        };
+        /**
+         * FeedbackOutPage
+         * @example {
+         *       "items": [
+         *         {
+         *           "booking_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *           "booking_ref": "BK-5001",
+         *           "channel": "whatsapp_voice",
+         *           "created_at": "2026-12-19T03:30:00Z",
+         *           "farmer_id": "8b0c6f0e-3d1a-4a52-9a43-0f1f6c1b2a01",
+         *           "farmer_name": "Ramesh Patel",
+         *           "id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *           "job_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *           "origin": "auto",
+         *           "phone": "+919826012345",
+         *           "rating": 4,
+         *           "received_at": "2026-12-19T03:30:00Z",
+         *           "requested_at": "2026-12-19T03:30:00Z",
+         *           "sentiment": "positive",
+         *           "service_code": "rotavator",
+         *           "service_name": "Rotavator",
+         *           "state": "received",
+         *           "summary": "Good work but arrived late.",
+         *           "tags": [
+         *             "quality",
+         *             "delay"
+         *           ],
+         *           "transcript": "4 काम अच्छा था पर देर हुई",
+         *           "village_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *           "village_name": "Rampura"
+         *         }
+         *       ]
+         *     }
+         */
+        FeedbackOutPage: {
+            /**
+             * Items
+             * @description Items of this page, in the list's documented sort order.
+             */
+            items: components["schemas"]["FeedbackOut"][];
+            /**
+             * Next Cursor
+             * @description Opaque cursor for the next page; null on the last page.
+             */
+            next_cursor?: string | null;
+        };
+        /**
+         * FeedbackPatch
+         * @example {
+         *       "sentiment": "negative",
+         *       "tags": [
+         *         "price"
+         *       ]
+         *     }
+         */
+        FeedbackPatch: {
+            /**
+             * Tags
+             * @description Corrected tags.
+             */
+            tags?: string[] | null;
+            /** @description Corrected sentiment. */
+            sentiment?: components["schemas"]["Sentiment"] | null;
+            /**
+             * Summary
+             * @description Corrected summary.
+             */
+            summary?: string | null;
+        };
+        /**
+         * FeedbackRequestIn
+         * @example {
+         *       "booking_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01"
+         *     }
+         */
+        FeedbackRequestIn: {
+            /**
+             * Booking Id
+             * Format: uuid
+             * @description Booking to (re)send the WhatsApp feedback request for.
+             */
+            booking_id: string;
+        };
+        /**
+         * FeedbackRequestOut
+         * @example {
+         *       "feedback_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *       "queued": true
+         *     }
+         */
+        FeedbackRequestOut: {
+            /**
+             * Feedback Id
+             * Format: uuid
+             * @description Feedback row waiting for the answer.
+             */
+            feedback_id: string;
+            /**
+             * Queued
+             * @description WhatsApp message queued.
+             */
+            queued: boolean;
+        };
+        /**
+         * FeedbackState
+         * @enum {string}
+         */
+        FeedbackState: "requested" | "received";
+        /**
          * FieldError
          * @example {
          *       "field": "body.slot.start",
@@ -4973,6 +5575,8 @@ export interface components {
          *         {
          *           "contribution_paise": 1100000,
          *           "cost_breakdown": {
+         *             "diesel_litres": "850.0",
+         *             "diesel_paise": 80000,
          *             "maintenance_paise": 50000,
          *             "other_paise": 0,
          *             "wages_paise": 120000
@@ -5128,6 +5732,154 @@ export interface components {
              * @description Opaque cursor for the next page; null on the last page.
              */
             next_cursor?: string | null;
+        };
+        /**
+         * FocusArea
+         * @example {
+         *       "detail": "4 answers.",
+         *       "kind": "low_rating_service",
+         *       "service_code": "combine",
+         *       "severity": "high",
+         *       "title": "Combine is rated lowest (2.5 of 5)"
+         *     }
+         */
+        FocusArea: {
+            /**
+             * Kind
+             * @description Finding type.
+             */
+            kind: string;
+            /**
+             * Severity
+             * @description high, medium or low.
+             */
+            severity: string;
+            /**
+             * Title
+             * @description Plain-language finding.
+             */
+            title: string;
+            /**
+             * Detail
+             * @description Suggested next step.
+             */
+            detail: string;
+            /**
+             * Service Code
+             * @description Service concerned.
+             */
+            service_code?: string | null;
+            /**
+             * Village Id
+             * @description Village concerned.
+             */
+            village_id?: string | null;
+        };
+        /**
+         * ForecastItem
+         * @example {
+         *       "confidence": 0.7,
+         *       "expected_acres": "8.0",
+         *       "expected_from": "2027-06-20",
+         *       "expected_to": "2027-06-27",
+         *       "farmer_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *       "farmer_name": "Sreenivas",
+         *       "reason": "Booked every June for the last two seasons.",
+         *       "service_code": "seed_drill"
+         *     }
+         */
+        ForecastItem: {
+            /**
+             * Farmer Id
+             * Format: uuid
+             * @description Farmer.
+             */
+            farmer_id: string;
+            /**
+             * Farmer Name
+             * @description Farmer name.
+             */
+            farmer_name: string;
+            /** @description Service likely to be booked. */
+            service_code: components["schemas"]["ServiceCode"];
+            /** @description Village the work is usually done in. */
+            village?: components["schemas"]["VillageRef"] | null;
+            /**
+             * Expected From
+             * Format: date
+             * @description Start of the likely booking window.
+             */
+            expected_from: string;
+            /**
+             * Expected To
+             * Format: date
+             * @description End of the likely booking window.
+             */
+            expected_to: string;
+            /**
+             * Expected Acres
+             * @description Typical area.
+             */
+            expected_acres?: string | null;
+            /**
+             * Confidence
+             * @description 0..1 confidence in this prediction.
+             */
+            confidence: number;
+            /**
+             * Reason
+             * @description Why, in one short sentence, based on the farmer's past pattern.
+             */
+            reason: string;
+        };
+        /**
+         * ForecastOut
+         * @example {
+         *       "generated_at": "2026-12-19T03:30:00Z",
+         *       "items": [
+         *         {
+         *           "confidence": 0.7,
+         *           "expected_acres": "8.0",
+         *           "expected_from": "2027-06-20",
+         *           "expected_to": "2027-06-27",
+         *           "farmer_id": "c4d5e6f7-0819-4a3b-94b5-c6d7e8f90a01",
+         *           "farmer_name": "Sreenivas",
+         *           "reason": "Booked every June for the last two seasons.",
+         *           "service_code": "seed_drill"
+         *         }
+         *       ],
+         *       "season": "kharif-2027",
+         *       "source": "ai",
+         *       "summary": "Seed drill demand is expected to peak in late June."
+         *     }
+         */
+        ForecastOut: {
+            /**
+             * Generated At
+             * Format: date-time
+             * @description When this forecast was computed (it is recomputed on every request).
+             */
+            generated_at: string;
+            /**
+             * Source
+             * @description 'ai' when the language model crafted it, 'pattern' for the deterministic history-based fallback.
+             */
+            source: string;
+            /**
+             * Season
+             * @description Season the forecast covers.
+             */
+            season: string;
+            /**
+             * Summary
+             * @description One or two sentences summarising expected demand.
+             */
+            summary: string;
+            /**
+             * Items
+             * @description Likely bookings, soonest first.
+             */
+            items: components["schemas"]["ForecastItem"][];
         };
         /**
          * GeoPoint
@@ -5407,6 +6159,80 @@ export interface components {
              * @description Opaque cursor for the next page; null on the last page.
              */
             next_cursor?: string | null;
+        };
+        /**
+         * InsightsOut
+         * @example {
+         *       "by_service": [],
+         *       "by_village": [],
+         *       "channels": [],
+         *       "date_from": "2026-12-14",
+         *       "date_to": "2026-12-20",
+         *       "focus_areas": [],
+         *       "range": "week",
+         *       "tag_counts": [],
+         *       "totals": {
+         *         "avg_rating": 4.1,
+         *         "negative": 1,
+         *         "neutral": 1,
+         *         "positive": 4,
+         *         "received": 6,
+         *         "requested": 10,
+         *         "response_rate": 0.6
+         *       },
+         *       "weekly_trend": []
+         *     }
+         */
+        InsightsOut: {
+            /**
+             * Range
+             * @description today, week, season or custom.
+             */
+            range: string;
+            /**
+             * Date From
+             * Format: date
+             * @description First day.
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             * @description Last day.
+             */
+            date_to: string;
+            /** @description Headline numbers. */
+            totals: components["schemas"]["Totals"];
+            /**
+             * By Service
+             * @description Per service: feedback vs bookings and revenue.
+             */
+            by_service: components["schemas"]["Breakdown"][];
+            /**
+             * By Village
+             * @description Per village.
+             */
+            by_village: components["schemas"]["Breakdown"][];
+            /**
+             * Tag Counts
+             * @description Tag frequencies.
+             */
+            tag_counts: components["schemas"]["TagCount"][];
+            /**
+             * Weekly Trend
+             * @description Answers and rating per week.
+             */
+            weekly_trend: components["schemas"]["WeekPoint"][];
+            /**
+             * Channels
+             * @description Answers per channel.
+             */
+            channels: components["schemas"]["ChannelCount"][];
+            /**
+             * Focus Areas
+             * @description Ranked deterministic findings: where to focus.
+             */
+            focus_areas: components["schemas"]["FocusArea"][];
         };
         /**
          * IntegrationOut
@@ -6671,8 +7497,8 @@ export interface components {
         /**
          * LoginIn
          * @example {
-         *       "password": "manager123",
-         *       "username": "manager@dharti.local"
+         *       "password": "correct-horse-battery",
+         *       "username": "manager@example.com"
          *     }
          */
         LoginIn: {
@@ -6692,6 +7518,8 @@ export interface components {
          * @example {
          *       "contribution_paise": 1100000,
          *       "cost_breakdown": {
+         *         "diesel_litres": "850.0",
+         *         "diesel_paise": 80000,
          *         "maintenance_paise": 50000,
          *         "other_paise": 0,
          *         "wages_paise": 120000
@@ -6821,6 +7649,12 @@ export interface components {
              * @description Preferred UI language: 'en' or 'hi'.
              */
             language: string;
+            /**
+             * Must Change Password
+             * @description True while the account still uses a weak or default password; the UI forces a change.
+             * @default false
+             */
+            must_change_password: boolean;
         };
         /**
          * MediaPurpose
@@ -7256,7 +8090,7 @@ export interface components {
          * OperatorLoginIn
          * @example {
          *       "phone": "+919000000101",
-         *       "pin": "1234"
+         *       "pin": "4821"
          *     }
          */
         OperatorLoginIn: {
@@ -7873,7 +8707,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "inbox.manage" | "farmers.manage" | "bookings.manage" | "queue.override" | "surge.toggle" | "board.read" | "jobs.read" | "op.jobs" | "tools.manage" | "maintenance.manage" | "fleet.read" | "payments.record" | "khata.read" | "invoices.manage" | "ledger.void" | "payroll.read" | "analytics.read" | "settings.write" | "users.manage";
+        Permission: "inbox.manage" | "farmers.manage" | "bookings.manage" | "queue.override" | "surge.toggle" | "board.read" | "jobs.read" | "op.jobs" | "tools.manage" | "maintenance.manage" | "fleet.read" | "payments.record" | "khata.read" | "invoices.manage" | "ledger.void" | "payroll.read" | "analytics.read" | "settings.write" | "users.manage" | "feedback.manage";
         /**
          * PreSeasonItem
          * @example {
@@ -7961,14 +8795,35 @@ export interface components {
          * @example {
          *       "amount_paise": 400000,
          *       "date": "2026-12-19",
+         *       "kind": "service",
          *       "qty": "4.0",
          *       "rate_paise": 100000,
          *       "service_en": "Tractor + Rotavator",
          *       "service_hi": "ट्रैक्टर + रोटावेटर",
-         *       "unit_hi": "घंटा"
+         *       "unit_hi": "घंटा",
+         *       "work": {
+         *         "acres_done": "3.000",
+         *         "booking_ref": "B-5012",
+         *         "confirm_method": "otp",
+         *         "ended_at": "2026-12-19T03:30:00Z",
+         *         "field_label": "Nadi wala khet",
+         *         "implement": "Rotavator 6 ft",
+         *         "machine": "Mahindra 575 DI (T-01)",
+         *         "meter_end": "1205.0",
+         *         "meter_hours": "5.0",
+         *         "meter_start": "1200.0",
+         *         "non_billable_minutes": 60,
+         *         "operator": "Suresh Yadav",
+         *         "started_at": "2026-12-19T03:30:00Z"
+         *       }
          *     }
          */
         PublicBillLine: {
+            /**
+             * Invoice Number
+             * @description Bill number this line belongs to (one bill per task per day).
+             */
+            invoice_number?: string | null;
             /**
              * Date
              * Format: date
@@ -8005,6 +8860,13 @@ export interface components {
              * @description Amount.
              */
             amount_paise: number;
+            /**
+             * Kind
+             * @description Line kind (service, tool_rent, late_days, damage, group_discount, adjustment).
+             */
+            kind?: string | null;
+            /** @description Work-done details for machine jobs (meter, area, operator). */
+            work?: components["schemas"]["PublicWorkDetail"] | null;
         };
         /**
          * PublicBillOut
@@ -8016,11 +8878,27 @@ export interface components {
          *         {
          *           "amount_paise": 400000,
          *           "date": "2026-12-19",
+         *           "kind": "service",
          *           "qty": "4.0",
          *           "rate_paise": 100000,
          *           "service_en": "Tractor + Rotavator",
          *           "service_hi": "ट्रैक्टर + रोटावेटर",
-         *           "unit_hi": "घंटा"
+         *           "unit_hi": "घंटा",
+         *           "work": {
+         *             "acres_done": "3.000",
+         *             "booking_ref": "B-5012",
+         *             "confirm_method": "otp",
+         *             "ended_at": "2026-12-19T03:30:00Z",
+         *             "field_label": "Nadi wala khet",
+         *             "implement": "Rotavator 6 ft",
+         *             "machine": "Mahindra 575 DI (T-01)",
+         *             "meter_end": "1205.0",
+         *             "meter_hours": "5.0",
+         *             "meter_start": "1200.0",
+         *             "non_billable_minutes": 60,
+         *             "operator": "Suresh Yadav",
+         *             "started_at": "2026-12-19T03:30:00Z"
+         *           }
          *         }
          *       ],
          *       "paid_paise": 300000,
@@ -8055,6 +8933,11 @@ export interface components {
              * @description Masked phone.
              */
             phone_masked: string;
+            /**
+             * Invoices
+             * @description One card per bill (per task per day), highest bill number first.
+             */
+            invoices?: components["schemas"]["PublicInvoiceCard"][];
             /**
              * Lines
              * @description Job lines.
@@ -8101,6 +8984,66 @@ export interface components {
              * @description Generated at.
              */
             generated_at: string;
+        };
+        /**
+         * PublicInvoiceCard
+         * @example {
+         *       "balance_paise": 400000,
+         *       "date": "2026-12-19",
+         *       "number": "INV-12",
+         *       "paid_paise": 0,
+         *       "services_en": [
+         *         "Seed Drill"
+         *       ],
+         *       "services_hi": [
+         *         "सीड ड्रिल"
+         *       ],
+         *       "total_paise": 400000,
+         *       "upi_qr_payload": "upi://pay?pa=dhartiagri@upi&am=4000&cu=INR"
+         *     }
+         */
+        PublicInvoiceCard: {
+            /**
+             * Number
+             * @description Bill number.
+             */
+            number: string;
+            /**
+             * Date
+             * Format: date
+             * @description Day the work was done.
+             */
+            date: string;
+            /**
+             * Services Hi
+             * @description Services billed, Hindi.
+             */
+            services_hi: string[];
+            /**
+             * Services En
+             * @description Services billed, English.
+             */
+            services_en: string[];
+            /**
+             * Total Paise
+             * @description Bill total.
+             */
+            total_paise: number;
+            /**
+             * Paid Paise
+             * @description Paid against this bill.
+             */
+            paid_paise: number;
+            /**
+             * Balance Paise
+             * @description Still to pay on this bill.
+             */
+            balance_paise: number;
+            /**
+             * Upi Qr Payload
+             * @description UPI deep link for exactly this bill.
+             */
+            upi_qr_payload: string;
         };
         /**
          * PublicPayment
@@ -8194,6 +9137,97 @@ export interface components {
              * @description As of.
              */
             updated_at: string;
+        };
+        /**
+         * PublicWorkDetail
+         * @example {
+         *       "acres_done": "3.000",
+         *       "booking_ref": "B-5012",
+         *       "confirm_method": "otp",
+         *       "ended_at": "2026-12-19T03:30:00Z",
+         *       "field_label": "Nadi wala khet",
+         *       "implement": "Rotavator 6 ft",
+         *       "machine": "Mahindra 575 DI (T-01)",
+         *       "meter_end": "1205.0",
+         *       "meter_hours": "5.0",
+         *       "meter_start": "1200.0",
+         *       "non_billable_minutes": 60,
+         *       "operator": "Suresh Yadav",
+         *       "started_at": "2026-12-19T03:30:00Z"
+         *     }
+         */
+        PublicWorkDetail: {
+            /**
+             * Booking Ref
+             * @description Booking reference.
+             */
+            booking_ref: string;
+            /**
+             * Field Label
+             * @description Field name.
+             */
+            field_label?: string | null;
+            /**
+             * Machine
+             * @description Machine used.
+             */
+            machine?: string | null;
+            /**
+             * Implement
+             * @description Implement used.
+             */
+            implement?: string | null;
+            /**
+             * Operator
+             * @description Operator name.
+             */
+            operator?: string | null;
+            /**
+             * Started At
+             * @description Work started.
+             */
+            started_at?: string | null;
+            /**
+             * Ended At
+             * @description Work ended.
+             */
+            ended_at?: string | null;
+            /**
+             * Meter Start
+             * @description Hour meter at start.
+             */
+            meter_start?: string | null;
+            /**
+             * Meter End
+             * @description Hour meter at end.
+             */
+            meter_end?: string | null;
+            /**
+             * Meter Hours
+             * @description Meter hours (end minus start).
+             */
+            meter_hours?: string | null;
+            /**
+             * Non Billable Minutes
+             * @description Approved non-billable downtime (not charged).
+             * @default 0
+             */
+            non_billable_minutes: number;
+            /**
+             * Acres Done
+             * @description Area recorded by the operator, acres.
+             */
+            acres_done?: string | null;
+            /**
+             * Confirm Method
+             * @description How the farmer confirmed (otp, tap_photo).
+             */
+            confirm_method?: string | null;
+            /**
+             * Field Photo Url
+             * @description Signed URL of the finished-field photo (short-lived).
+             */
+            field_photo_url?: string | null;
         };
         /**
          * QueueBadge
@@ -8625,9 +9659,9 @@ export interface components {
         RefreshIn: {
             /**
              * Refresh Token
-             * @description Refresh token from login.
+             * @description Refresh token from login. Browsers send none: the HttpOnly session cookie is used instead.
              */
-            refresh_token: string;
+            refresh_token?: string | null;
         };
         /**
          * RejectIn
@@ -9372,6 +10406,8 @@ export interface components {
          *         {
          *           "contribution_paise": 1100000,
          *           "cost_breakdown": {
+         *             "diesel_litres": "850.0",
+         *             "diesel_paise": 80000,
          *             "maintenance_paise": 50000,
          *             "other_paise": 0,
          *             "wages_paise": 120000
@@ -9469,6 +10505,11 @@ export interface components {
              */
             subsidies: components["schemas"]["SubsidyOut"][];
         };
+        /**
+         * Sentiment
+         * @enum {string}
+         */
+        Sentiment: "positive" | "neutral" | "negative";
         /**
          * ServiceCode
          * @enum {string}
@@ -9627,6 +10668,7 @@ export interface components {
          *       "depot_lng": 75.8937,
          *       "downtime_default_billable": false,
          *       "farmer_language": "hi",
+         *       "feedback_delay_minutes": 120,
          *       "holidays": [
          *         "2026-12-25"
          *       ],
@@ -9720,6 +10762,11 @@ export interface components {
              * @description Language of WhatsApp messages to farmers: hi (default) or en (for testing).
              */
             farmer_language: string;
+            /**
+             * Feedback Delay Minutes
+             * @description Minutes after a job is verified before the WhatsApp feedback request is sent.
+             */
+            feedback_delay_minutes: number;
             /** @description Surge mode state. */
             surge: components["schemas"]["SurgeOut"];
         };
@@ -9798,6 +10845,11 @@ export interface components {
              * @description hi or en.
              */
             farmer_language?: string | null;
+            /**
+             * Feedback Delay Minutes
+             * @description Delay before the feedback request.
+             */
+            feedback_delay_minutes?: number | null;
         };
         /**
          * ShareIn
@@ -10363,6 +11415,25 @@ export interface components {
             pdf_url?: string | null;
         };
         /**
+         * StreamTicketOut
+         * @example {
+         *       "expires_in": 60,
+         *       "ticket": "eyJhbGciOiJIUzI1NiJ9.stream"
+         *     }
+         */
+        StreamTicketOut: {
+            /**
+             * Ticket
+             * @description Single-purpose token valid for 60 seconds, passed as ?ticket= to /stream (never put the access token in a URL).
+             */
+            ticket: string;
+            /**
+             * Expires In
+             * @description Seconds until the ticket expires.
+             */
+            expires_in: number;
+        };
+        /**
          * SubsidyIn
          * @example {
          *       "amount_paise": 1000000000,
@@ -10753,6 +11824,25 @@ export interface components {
          */
         SyncStatus: "applied" | "duplicate" | "rejected";
         /**
+         * TagCount
+         * @example {
+         *       "count": 3,
+         *       "tag": "price"
+         *     }
+         */
+        TagCount: {
+            /**
+             * Tag
+             * @description Tag.
+             */
+            tag: string;
+            /**
+             * Count
+             * @description Occurrences.
+             */
+            count: number;
+        };
+        /**
          * TariffIn
          * @example {
          *       "deposit_paise": 0,
@@ -10876,7 +11966,7 @@ export interface components {
          * TemplateKey
          * @enum {string}
          */
-        TemplateKey: "ack" | "missed_call" | "clarify" | "confirmed" | "waitlisted" | "queue_position" | "operator_on_way" | "completed_bill" | "rescheduled" | "cancelled" | "otp" | "payment_received" | "due_reminder" | "delay_notice" | "straw_reaper_offer" | "tool_due_reminder" | "tool_overdue" | "weather_hold" | "owner_snapshot" | "onboard_details" | "staff_message" | "ask_missing" | "slot_options" | "invalid_choice" | "cash_noted";
+        TemplateKey: "ack" | "missed_call" | "clarify" | "confirmed" | "waitlisted" | "queue_position" | "operator_on_way" | "completed_bill" | "rescheduled" | "cancelled" | "otp" | "payment_received" | "due_reminder" | "delay_notice" | "straw_reaper_offer" | "tool_due_reminder" | "tool_overdue" | "weather_hold" | "owner_snapshot" | "onboard_details" | "staff_message" | "ask_missing" | "feedback_request" | "feedback_thanks" | "slot_options" | "invalid_choice" | "cash_noted";
         /**
          * TemplateOut
          * @example {
@@ -11559,6 +12649,55 @@ export interface components {
             available: number;
         };
         /**
+         * Totals
+         * @example {
+         *       "avg_rating": 4.1,
+         *       "negative": 1,
+         *       "neutral": 1,
+         *       "positive": 4,
+         *       "received": 6,
+         *       "requested": 10,
+         *       "response_rate": 0.6
+         *     }
+         */
+        Totals: {
+            /**
+             * Requested
+             * @description Automatic requests sent in the range.
+             */
+            requested: number;
+            /**
+             * Received
+             * @description Answers received in the range.
+             */
+            received: number;
+            /**
+             * Response Rate
+             * @description Auto answers divided by requests, 0..1.
+             */
+            response_rate?: number | null;
+            /**
+             * Avg Rating
+             * @description Average stars.
+             */
+            avg_rating?: number | null;
+            /**
+             * Positive
+             * @description Positive answers.
+             */
+            positive: number;
+            /**
+             * Neutral
+             * @description Neutral answers.
+             */
+            neutral: number;
+            /**
+             * Negative
+             * @description Negative answers.
+             */
+            negative: number;
+        };
+        /**
          * UploadUrlIn
          * @example {
          *       "content_type": "image/jpeg",
@@ -11628,7 +12767,7 @@ export interface components {
          *       "language": "hi",
          *       "name": "Suresh Yadav",
          *       "phone": "+919000000111",
-         *       "pin": "1234",
+         *       "pin": "4821",
          *       "resource_id": "6e7f8091-a2b3-4cd4-9e5f-607182930c01",
          *       "role": "operator"
          *     }
@@ -12099,6 +13238,31 @@ export interface components {
             event_id?: string | null;
         };
         /**
+         * WeekPoint
+         * @example {
+         *       "avg_rating": 4.2,
+         *       "count": 5,
+         *       "week": "2026-W51"
+         *     }
+         */
+        WeekPoint: {
+            /**
+             * Week
+             * @description ISO week (IST).
+             */
+            week: string;
+            /**
+             * Avg Rating
+             * @description Average stars.
+             */
+            avg_rating?: number | null;
+            /**
+             * Count
+             * @description Answers.
+             */
+            count: number;
+        };
+        /**
          * WriteOffIn
          * @example {
          *       "amount_paise": 5000,
@@ -12123,19 +13287,6 @@ export interface components {
              * @description Reason.
              */
             reason: string;
-        };
-        /**
-         * ChatSendIn
-         * @example {
-         *       "text": "Namaste, aapki mashin kal subah 8 baje pahunch jayegi."
-         *     }
-         */
-        ChatSendIn: {
-            /**
-             * Text
-             * @description Free-text message from staff, sent to the farmer on WhatsApp.
-             */
-            text: string;
         };
     };
     responses: never;
@@ -12331,9 +13482,9 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["RefreshIn"];
+                "application/json": components["schemas"]["RefreshIn"] | null;
             };
         };
         responses: {
@@ -12344,6 +13495,270 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    logout_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    logout_all_api_v1_auth_logout_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    change_password_api_v1_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    stream_ticket_api_v1_auth_stream_ticket_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamTicketOut"];
                 };
             };
             /** @description Missing/invalid token */
@@ -13844,6 +15259,8 @@ export interface operations {
                 urgent?: boolean | null;
                 cursor?: string | null;
                 limit?: number;
+                q?: string | null;
+                order?: string;
             };
             header?: never;
             path?: never;
@@ -14063,6 +15480,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatMessagePage"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    chat_send_api_v1_chats__phone__messages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key. Retries with the same key replay the first response. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                phone: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatSendIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Missing/invalid token */
@@ -19739,6 +21230,71 @@ export interface operations {
             };
         };
     };
+    forecast_bookings_api_v1_forecast_bookings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     a_today_api_v1_analytics_today_get: {
         parameters: {
             query?: never;
@@ -20571,6 +22127,372 @@ export interface operations {
             };
         };
     };
+    list_feedback_api_v1_feedback_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                sentiment?: components["schemas"]["Sentiment"] | null;
+                channel?: components["schemas"]["FeedbackChannel"] | null;
+                origin?: components["schemas"]["FeedbackOrigin"] | null;
+                state?: components["schemas"]["FeedbackState"] | null;
+                service_code?: string | null;
+                village_id?: string | null;
+                rating?: number | null;
+                date_from?: string | null;
+                date_to?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOutPage"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    create_api_v1_feedback_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key. Retries with the same key replay the first response. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    insights_api_v1_feedback_insights_get: {
+        parameters: {
+            query?: {
+                /** @description today, week, season or custom */
+                range?: string;
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    request_again_api_v1_feedback_request_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key. Retries with the same key replay the first response. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackRequestOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    patch_api_v1_feedback__feedback_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Client-generated unique key. Retries with the same key replay the first response. */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                feedback_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     health_api_v1_health_get: {
         parameters: {
             query?: never;
@@ -20652,80 +22574,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
-                };
-            };
-            /** @description Missing/invalid token */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Role not allowed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-            /** @description Validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorOut"];
-                };
-            };
-        };
-    };
-    chat_send_api_v1_chats__phone__messages_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Client-generated unique key. Retries with the same key replay the first response. */
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                phone: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChatSendIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Missing/invalid token */

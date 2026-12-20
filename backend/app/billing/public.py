@@ -2,12 +2,12 @@ import html
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import select, text
+from sqlalchemy import BigInteger, func, select, text
 
 from app.billing import service as billing
 from app.billing.models import Invoice, InvoiceLine, Payment, PaymentAllocation
 from app.config import service as cfg
-from app.core.enums import InvoiceState
+from app.core.enums import InvoiceLineKind, InvoiceState
 from app.core.links import verify
 from app.core.timeutil import ist_date, utcnow
 from app.farmers.models import Farmer, Village
@@ -18,6 +18,31 @@ KIND_EN = {"tool_rent": "Tool rent", "late_days": "Late days", "damage": "Damage
 
 def mask_phone(p: str) -> str:
     return p[:3] + "*" * max(len(p) - 7, 0) + p[-4:]
+
+
+async def _work(db, job, bk) -> dict:
+    'What the operator recorded, so the farmer can see the bill follows from the work.'
+    from app.core import storage
+    from app.core.enums import EvidenceKind
+    from app.farmers.models import Field
+    from app.fleet.models import Resource
+    from app.jobs.models import Downtime, JobEvidence
+    from app.jobs.service import _implement_of
+    machine = job.primary_resource_id and await db.get(Resource, job.primary_resource_id)
+    op = job.operator_id and await db.get(Resource, job.operator_id)
+    imp = await _implement_of(db, bk.id)
+    fld = bk.field_id and await db.get(Field, bk.field_id)
+    dts = (await db.execute(select(Downtime).where(Downtime.job_id == job.id))).scalars().all()
+    photo = (await db.execute(select(JobEvidence.media_key).where(
+        JobEvidence.job_id == job.id, JobEvidence.kind == EvidenceKind.field, JobEvidence.media_key.is_not(None))
+        .order_by(JobEvidence.created_at.desc()).limit(1))).scalar()
+    hours = (Decimal(job.meter_end) - Decimal(job.meter_start)) if job.meter_end is not None and job.meter_start is not None else None
+    return {"booking_ref": bk.ref, "field_label": fld.label if fld else None,
+            "machine": machine and f"{machine.name} ({machine.code})", "implement": imp and imp.name, "operator": op and op.name,
+            "started_at": job.started_at, "ended_at": job.ended_at, "meter_start": job.meter_start, "meter_end": job.meter_end,
+            "meter_hours": hours, "non_billable_minutes": sum(d.minutes for d in dts if d.approved_by and not d.billable),
+            "acres_done": job.acres_done, "confirm_method": job.confirm_method.value if job.confirm_method else None,
+            "field_photo_url": storage.get_url(photo, 60 * 24) if photo else None}
 
 
 async def bill(db, token: str) -> dict:
@@ -31,28 +56,41 @@ async def bill(db, token: str) -> dict:
         invs = [await db.get(Invoice, uuid.UUID(data["i"]))]
     else:
         invs = list((await db.execute(select(Invoice).where(Invoice.farmer_id == uuid.UUID(data["f"]), Invoice.state == InvoiceState.posted)
-                                      .order_by(Invoice.issued_at))).scalars())
+                                      .order_by(func.cast(func.substr(Invoice.number, 5), BigInteger).desc(), Invoice.id.desc()))).scalars())
     if not invs or invs[0] is None:
         from app.core.errors import not_found
         raise not_found("Bill")
     farmer = await db.get(Farmer, invs[0].farmer_id)
     v = farmer.village_id and await db.get(Village, farmer.village_id)
     conf = await cfg.get_all(db)
-    lines, total = [], 0
+    lines, total, cards = [], 0, []
     paid = await billing.paid_by_invoice(db, [i.id for i in invs])
     for inv in invs:
         if inv.state == InvoiceState.void:
             continue
         total += inv.total_paise
+        inv_bal = inv.total_paise - paid.get(inv.id, 0)
+        card = {"number": inv.number, "date": ist_date(inv.issued_at), "services_hi": [], "services_en": [], "total_paise": inv.total_paise,
+                "paid_paise": paid.get(inv.id, 0), "balance_paise": inv_bal,
+                "upi_qr_payload": f"upi://pay?pa={conf['upi_id']}&am={max(inv_bal, 0) / 100:.2f}&cu=INR&tn=Dharti%20{inv.number}"}
+        cards.append(card)
         for ln in (await db.execute(select(InvoiceLine).where(InvoiceLine.invoice_id == inv.id).order_by(InvoiceLine.created_at))).scalars():
             name_en, name_hi, day = KIND_EN.get(ln.kind.value, ln.description), billing.KIND_HI.get(ln.kind, ln.description), ist_date(inv.issued_at)
+            work = None
             if ln.job_id:
                 job = await db.get(Job, ln.job_id)
-                svc = await db.get(Service, (await db.get(Booking, job.booking_id)).service_id)
+                bk = await db.get(Booking, job.booking_id)
+                svc = await db.get(Service, bk.service_id)
                 name_en, name_hi = svc.name, svc.name_hi or svc.name
                 day = ist_date(job.started_at) if job.started_at else day
-            lines.append({"date": day, "service_hi": name_hi, "service_en": name_en, "qty": ln.qty, "unit_hi": billing.UNIT_HI.get(ln.unit, ln.unit),
-                          "rate_paise": ln.rate_paise, "amount_paise": ln.amount_paise})
+                if ln.kind == InvoiceLineKind.service:
+                    work = await _work(db, job, bk)
+            if ln.kind == InvoiceLineKind.service:
+                card["date"] = day
+                card["services_hi"].append(name_hi)
+                card["services_en"].append(name_en)
+            lines.append({"invoice_number": inv.number, "date": day, "service_hi": name_hi, "service_en": name_en, "qty": ln.qty, "unit_hi": billing.UNIT_HI.get(ln.unit, ln.unit),
+                          "rate_paise": ln.rate_paise, "amount_paise": ln.amount_paise, "kind": ln.kind.value, "work": work})
     ids = [i.id for i in invs]
     pays = (await db.execute(select(Payment).join(PaymentAllocation, PaymentAllocation.payment_id == Payment.id)
                              .where(PaymentAllocation.invoice_id.in_(ids)).distinct().order_by(Payment.received_at))).scalars().all() \
@@ -62,7 +100,7 @@ async def bill(db, token: str) -> dict:
     pays = [p for p in pays if p.id not in reversed_ids]
     paid_total = sum(paid.get(i.id, 0) for i in invs if i.state != InvoiceState.void)
     balance = total - paid_total
-    return {"farmer_name": farmer.name, "village": v and v.name, "phone_masked": mask_phone(farmer.phone), "lines": lines,
+    return {"invoices": cards, "farmer_name": farmer.name, "village": v and v.name, "phone_masked": mask_phone(farmer.phone), "lines": lines,
             "payments": [{"date": ist_date(p.received_at), "method": p.method.value, "amount_paise": p.amount_paise} for p in pays],
             "total_paise": total, "paid_paise": paid_total, "balance_paise": balance,
             "tax_note_hi": "कोई GST लागू नहीं" if not conf["tax_rate_pct"] else f"GST {conf['tax_rate_pct']}% लागू",

@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import column, func, select, table
+from sqlalchemy import BigInteger, column, func, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import emit
@@ -36,7 +36,7 @@ async def invoice_job(job_id: uuid.UUID, body: InvoiceCreate, db: AsyncSession =
     return await service.invoice_out(db, inv)
 
 
-@router.get("/invoices", response_model=Page(InvoiceOut), summary="Invoices (newest first)")
+@router.get("/invoices", response_model=Page(InvoiceOut), summary="Invoices, highest bill number first")
 async def list_invoices(farmer_id: uuid.UUID | None = None, state: InvoiceState | None = None, cursor: str | None = None,
                         limit: int = Query(50, le=200), db: AsyncSession = Depends(get_db), _=Depends(DEP)):
     stmt = select(Invoice)
@@ -44,7 +44,16 @@ async def list_invoices(farmer_id: uuid.UUID | None = None, state: InvoiceState 
         stmt = stmt.where(Invoice.farmer_id == farmer_id)
     if state:
         stmt = stmt.where(Invoice.state == state)
-    items, nxt = await paginate(db, stmt, Invoice.created_at, Invoice.id, cursor, limit, desc=True, cast=ISO)
+    seq = func.cast(func.substr(Invoice.number, 5), BigInteger)
+    if cursor:
+        from app.core.pagination import decode
+        stmt = stmt.where(seq < int(decode(cursor)[0]))
+    items = list((await db.execute(stmt.order_by(seq.desc(), Invoice.id.desc()).limit(limit + 1))).scalars())
+    nxt = None
+    if len(items) > limit:
+        items = items[:limit]
+        from app.core.pagination import encode
+        nxt = encode(int(items[-1].number[4:]))
     return {"items": [await service.invoice_out(db, i) for i in items], "next_cursor": nxt}
 
 
@@ -205,7 +214,7 @@ async def patch_subsidy(claim_id: uuid.UUID, body: SubsidyPatch, db: AsyncSessio
 async def _expense_out(db, e: Expense) -> dict:
     r = e.resource_id and await db.get(Resource, e.resource_id)
     return {"id": e.id, "resource": r and finance.rref(r), "category": e.category, "amount_paise": e.amount_paise,
-            "spent_on": e.spent_on, "note": e.note, "approved": e.approved_by is not None}
+            "spent_on": e.spent_on, "note": e.note, "litres": e.litres, "approved": e.approved_by is not None}
 
 
 @fin.get("/expenses", response_model=Page(ExpenseOut), summary="Other expenses")

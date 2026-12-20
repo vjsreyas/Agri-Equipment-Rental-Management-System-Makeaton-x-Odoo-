@@ -14,6 +14,8 @@ import { useFmt } from '../../lib/format';
 type Tab = 'fleet' | 'tickets' | 'parts' | 'pre';
 const SVC: Record<string, Tone> = { ok: 'emerald', due_soon: 'amber', overdue: 'red' };
 
+const SHOW_PRE_SEASON = false;
+
 export function FleetScreen() {
   const { t } = useI18n();
   const [tabRaw, setTab] = usePersisted('fleet.tab', 'fleet');
@@ -24,11 +26,11 @@ export function FleetScreen() {
       <Panel>
         <Tabs value={tab} onChange={setTab} tabs={[
           { key: 'fleet', label: t('nav.fleet') }, { key: 'tickets', label: t('fleet.tickets') },
-          { key: 'parts', label: t('fleet.parts') }, { key: 'pre', label: t('fleet.preSeason') }]} />
+          { key: 'parts', label: t('fleet.parts') }, ...(SHOW_PRE_SEASON ? [{ key: 'pre', label: t('fleet.preSeason') }] : [])]} />
         {tab === 'fleet' && <FleetList />}
         {tab === 'tickets' && <Tickets />}
         {tab === 'parts' && <Parts />}
-        {tab === 'pre' && <PreSeason />}
+        {SHOW_PRE_SEASON && tab === 'pre' && <PreSeason />}
       </Panel>
     </div>
   );

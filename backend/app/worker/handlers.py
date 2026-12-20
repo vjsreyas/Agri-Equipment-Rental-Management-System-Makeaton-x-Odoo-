@@ -30,17 +30,29 @@ async def h_service_due_scan(db, payload: dict) -> None:
     await followups.service_due_scan(db)
 
 
+async def h_feedback_request(db, payload: dict) -> None:
+    from app.feedback.service import send_request
+    await send_request(db, uuid.UUID(payload["job_id"]))
+
+
 async def f_process_inbound(db, payload: dict, error: str) -> None:
     await intake.mark_event_failed(db, uuid.UUID(payload["event_id"]), error)
 
 
+async def h_feedback_request(db, payload: dict) -> None:
+    from app.feedback import service as feedback
+    await feedback.send_request(db, uuid.UUID(payload["job_id"]))
+
+
 HANDLERS = {
+    "feedback_request": h_feedback_request,
     "promote_waitlist": h_promote_waitlist,
     "process_inbound": h_process_inbound,
     "straw_reaper_prompt": h_straw_reaper_prompt,
     "tool_overdue_scan": h_tool_overdue_scan,
     "dues_reminders": h_dues_reminders,
     "service_due_scan": h_service_due_scan,
+    "feedback_request": h_feedback_request,
 }
 ON_FINAL_FAILURE = {
     "process_inbound": f_process_inbound,

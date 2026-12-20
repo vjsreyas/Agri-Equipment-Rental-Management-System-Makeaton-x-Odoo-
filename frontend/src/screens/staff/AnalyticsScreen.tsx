@@ -12,13 +12,12 @@ import { useAuth } from '../../auth/AuthContext';
 import { useI18n } from '../../i18n';
 import { addDays, localDate, useFmt } from '../../lib/format';
 
-type Tab = 'fleet' | 'collections' | 'season' | 'payroll' | 'expenses';
+type Tab = 'fleet' | 'collections' | 'season';
 type View = S<'ExportView'>;
 
 export function AnalyticsScreen() {
   const { t, pick, e } = useI18n();
   const toast = useToast();
-  const { can } = useAuth();
   const villages = useVillages();
   const [tab, setTab] = useState<Tab>('fleet');
   const [range, setRange] = useState<S<'AnalyticsRange'>>('season');
@@ -28,7 +27,7 @@ export function AnalyticsScreen() {
   const share = useApiMutation('post', '/api/v1/share');
   const fmt = useFmt();
   const query = { range, village_id: village, ...(range === 'custom' ? { from, to } : {}) };
-  const view: View | null = tab === 'fleet' || tab === 'collections' || tab === 'season' || tab === 'payroll' ? tab : null;
+  const view: View | null = tab;
   const kpi = useApi('/api/v1/analytics/collections', { query: query as never }).data;
   const download = async () => {
     if (!view) return;
@@ -70,13 +69,10 @@ export function AnalyticsScreen() {
         </Select>
       </div>
       <Tabs value={tab} onChange={setTab} tabs={[
-        { key: 'fleet', label: t('nav.fleet') }, { key: 'collections', label: t('analytics.collections') }, { key: 'season', label: t('analytics.season') },
-        ...(can('payroll.read') ? [{ key: 'payroll' as const, label: t('analytics.payroll') }] : []), { key: 'expenses', label: t('analytics.expenses') }]} />
+        { key: 'fleet', label: t('nav.fleet') }, { key: 'collections', label: t('analytics.collections') }, { key: 'season', label: t('analytics.season') }]} />
       {tab === 'fleet' && <FleetTab query={query} />}
       {tab === 'collections' && <Collections query={query} />}
       {tab === 'season' && <Season query={query} />}
-      {tab === 'payroll' && <Payroll from={from} to={to} />}
-      {tab === 'expenses' && <Expenses />}
       </Panel>
     </div>
   );
@@ -93,6 +89,7 @@ export function MachineTable({ items }: { items: S<'MachineEconomics'>[] }) {
       { head: t('analytics.revenue'), cell: (r) => fmt.money(r.revenue_paise), className: 'text-right' },
       { head: t('analytics.wages'), cell: (r) => fmt.money(r.cost_breakdown.wages_paise), className: 'text-right' },
       { head: t('analytics.maintenance'), cell: (r) => fmt.money(r.cost_breakdown.maintenance_paise), className: 'text-right' },
+      { head: t('analytics.diesel'), cell: (r) => fmt.money(r.cost_breakdown.diesel_paise), className: 'text-right' },
       { head: t('analytics.other'), cell: (r) => fmt.money(r.cost_breakdown.other_paise), className: 'text-right' },
       { head: t('analytics.contribution'), cell: (r) => <b>{fmt.money(r.contribution_paise)}</b>, className: 'text-right' },
       { head: t('analytics.emi'), cell: (r) => fmt.money(r.emi_paise), className: 'text-right' },
@@ -181,7 +178,7 @@ function Season({ query }: { query: Q }) {
   );
 }
 
-function Payroll({ from, to }: { from: string; to: string }) {
+export function Payroll({ from, to }: { from: string; to: string }) {
   const { t } = useI18n();
   const fmt = useFmt();
   const q = useApi('/api/v1/payroll', { query: { period_start: from, period_end: to } });
@@ -199,19 +196,52 @@ function Payroll({ from, to }: { from: string; to: string }) {
   );
 }
 
-function Expenses() {
+export function Expenses() {
   const { t } = useI18n();
   const fmt = useFmt();
   const [adding, setAdding] = useState(false);
+  const [diesel, setDiesel] = useState(false);
   return (
     <>
-      <div className="mb-2"><Button size="sm" variant="primary" onClick={() => setAdding(true)}>{t('b.add')}</Button></div>
+      <div className="mb-2 flex gap-2">
+        <Button size="sm" variant="primary" onClick={() => setDiesel(true)}>{t('analytics.addDiesel')}</Button>
+        <Button size="sm" onClick={() => setAdding(true)}>{t('b.add')}</Button>
+      </div>
       <PagedList icon={Banknote} title={t('analytics.empty.expenses')} hint={t('analytics.empty.expensesHint')} path="/api/v1/expenses" rowKey={(r) => r.id} cols={[
         { head: t('b.date'), cell: (r) => fmt.date(r.spent_on) }, { head: t('b.machine'), cell: (r) => r.resource?.name ?? '' },
-        { head: t('analytics.category'), cell: (r) => r.category }, { head: t('b.amount'), cell: (r) => fmt.money(r.amount_paise), className: 'text-right' },
+        { head: t('analytics.category'), cell: (r) => r.category }, { head: t('analytics.litres'), cell: (r) => (r.litres ? fmt.num(Number(r.litres)) : ''), className: 'text-right' },
+        { head: t('b.amount'), cell: (r) => fmt.money(r.amount_paise), className: 'text-right' },
         { head: t('b.status'), cell: (r) => (r.approved ? t('analytics.approved') : t('analytics.pending')) }]} />
       {adding && <ExpenseForm onClose={() => setAdding(false)} />}
+      {diesel && <DieselForm onClose={() => setDiesel(false)} />}
     </>
+  );
+}
+
+function DieselForm({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const tractors = useApi('/api/v1/resources', { query: { kind: 'tractor' } });
+  const combines = useApi('/api/v1/resources', { query: { kind: 'combine' } });
+  const machines = [...(tractors.data?.items ?? []), ...(combines.data?.items ?? [])];
+  const [machine, setMachine] = useState('');
+  const [litres, setLitres] = useState('');
+  const [amt, setAmt] = useState('');
+  const [day, setDay] = useState(localDate());
+  const m = useApiMutation('post', '/api/v1/expenses', ['/api/v1/expenses', '/api/v1/analytics']);
+  return (
+    <Modal open title={t('analytics.addDiesel')} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label={t('b.machine')}>
+          <Select value={machine} onChange={(ev) => setMachine(ev.target.value)}><option value="" />{machines.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
+        </Field>
+        <Field label={t('analytics.litres')}><Input inputMode="decimal" value={litres} onChange={(ev) => setLitres(ev.target.value)} /></Field>
+        <Field label={t('b.amount')}><Input inputMode="decimal" value={amt} onChange={(ev) => setAmt(ev.target.value)} /></Field>
+        <Field label={t('b.date')}><Input type="date" value={day} onChange={(ev) => setDay(ev.target.value)} /></Field>
+        <Button variant="primary" disabled={!machine || !litres || !amt || m.isPending}
+          onClick={() => m.mutate({ body: { resource_id: machine, category: 'diesel', litres, amount_paise: rupeesToPaise(amt), spent_on: day } }, { onSuccess: onClose, onError: toast.error })}>{t('b.save')}</Button>
+      </div>
+    </Modal>
   );
 }
 

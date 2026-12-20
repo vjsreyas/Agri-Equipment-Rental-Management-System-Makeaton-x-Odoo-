@@ -131,7 +131,7 @@ async def test_at14_offline_closeout_synced_twice_is_one_record(owner_db, client
     assert bad.json()["results"][0]["status"] == "rejected" and bad.json()["results"][0]["error"]["code"] == "INVALID_TRANSITION"
 
 
-async def test_retired_fuel_feature_is_absent_from_api_and_schema(owner_db, client):
+async def test_per_job_fuel_entries_stay_retired_seasonal_diesel_is_an_expense(owner_db, client):
     assert (await client.get("/api/v1/fuel")).status_code == 404
     assert (await client.post("/api/v1/op/fuel", json={})).status_code == 404
     assert (await owner_db.execute(text("""
@@ -142,7 +142,7 @@ async def test_retired_fuel_feature_is_absent_from_api_and_schema(owner_db, clie
     schemas = (await client.get("/openapi.json")).json()["components"]["schemas"]
     assert "fuel" not in schemas["JobOut"]["properties"]
     assert "fuel" not in schemas["SyncDraftKind"]["enum"]
-    assert "diesel_paise" not in schemas["CostBreakdown"]["properties"]
+    assert "diesel_paise" in schemas["CostBreakdown"]["properties"]
 
 
 async def tool_world(db):
@@ -176,16 +176,16 @@ async def test_at16_tool_three_days_late_with_agreed_damage_refunds_750(owner_db
         "condition": "damaged", "damage_paise": 25000, "damage_agreed": True, "note": "Nozzle cracked"})
     assert r.status_code == 200, r.json()
     out = r.json()
-    assert (out["rental_days"], out["late_days"]) == (5, 3)
-    assert (out["rent_paise"], out["late_paise"], out["damage_paise"], out["refund_paise"]) == (150000, 90000, 25000, 75000)
+    assert (out["rental_days"], out["late_days"]) == (2, 3)
+    assert (out["rent_paise"], out["late_paise"], out["damage_paise"], out["refund_paise"]) == (60000, 90000, 25000, 75000)
     inv = (await client.get(f"/api/v1/invoices/{out['invoice_id']}", headers=fx.auth(mgr))).json()
     lines = {x["kind"]: x["amount_paise"] for x in inv["lines"]}
-    assert lines == {"tool_rent": 150000, "late_days": 90000, "damage": 25000}
+    assert lines == {"tool_rent": 60000, "late_days": 90000, "damage": 25000}
     assert await count(db, "SELECT held_paise FROM v_deposit_balance WHERE farmer_id = :f", f=f.id) == 0
     assert await count(db, "SELECT -SUM(amount_paise) FROM ledger_entry WHERE account = 'refund'") == 75000
-    assert await count(db, "SELECT -SUM(amount_paise) FROM ledger_entry WHERE account = 'revenue'") == 265000
-    assert await count(db, "SELECT balance_paise FROM v_farmer_balance WHERE farmer_id = :f", f=f.id) == 240000
-    assert inv["balance_paise"] == 240000
+    assert await count(db, "SELECT -SUM(amount_paise) FROM ledger_entry WHERE account = 'revenue'") == 175000
+    assert await count(db, "SELECT balance_paise FROM v_farmer_balance WHERE farmer_id = :f", f=f.id) == 150000
+    assert inv["balance_paise"] == 150000
     assert (await db.execute(text("SELECT status FROM resource WHERE id = :t"), {"t": tool.id})).scalar() == "down"
     assert (await client.get("/api/v1/tools?status=damaged", headers=fx.auth(mgr))).json()["items"][0]["code"] == "TL-SP-01"
     again = await client.post(f"/api/v1/tools/{tool.id}/checkin", headers=fx.auth(mgr), json={"condition": "good"})
@@ -493,12 +493,16 @@ async def test_at24_owner_analytics_per_machine_village_dues_and_season(owner_db
     exp = await client.post("/api/v1/expenses", headers=own, json={"resource_id": str(w.tractors[0].id), "category": "tyre", "amount_paise": 20000,
                                                                     "spent_on": ist_today().isoformat()})
     assert exp.status_code == 201 and exp.json()["approved"]
+    dz = await client.post("/api/v1/expenses", headers=own, json={"resource_id": str(w.tractors[0].id), "category": "diesel", "litres": "180.5",
+                                                                   "amount_paise": 1700000, "spent_on": ist_today().isoformat()})
+    assert dz.status_code == 201 and dz.json()["litres"] == "180.5"
     q = f"range=custom&from={ist_today() - timedelta(days=3)}&to={ist_today()}"
     fl = (await client.get(f"/api/v1/analytics/fleet?{q}", headers=own)).json()
     m = next(i for i in fl["items"] if i["resource"]["code"] == "T-00")
     assert m["revenue_paise"] == 1270000
-    assert m["cost_breakdown"] == {"wages_paise": 127000, "maintenance_paise": 50000, "other_paise": 20000}
-    assert m["running_cost_paise"] == 197000 and m["contribution_paise"] == 1073000
+    assert m["cost_breakdown"] == {"wages_paise": 127000, "maintenance_paise": 50000, "diesel_paise": 1700000,
+                                    "diesel_litres": "180.5", "other_paise": 20000}
+    assert m["running_cost_paise"] == 1897000 and m["contribution_paise"] == -627000
     assert m["hours_working"] == "12.7" and Decimal(m["hours_available"]) > 12 and "shift hours" in m["utilisation_denominator"]
     assert m["utilisation_pct"] == round(float(Decimal(m["hours_working"]) / Decimal(m["hours_available"]) * 100), 1)
     assert m["emi_paise"] == 0
@@ -514,7 +518,7 @@ async def test_at24_owner_analytics_per_machine_village_dues_and_season(owner_db
     home = (await client.get("/api/v1/today", headers=fx.auth(w.mgr))).json()
     assert home["counters"]["machines_down"] == 0 and isinstance(home["actions"], list)
     csv = await client.get(f"/api/v1/exports/fleet.csv?{q}", headers=own)
-    assert csv.headers["content-type"].startswith("text/csv") and "T-00,1270000,127000" in csv.text
+    assert csv.headers["content-type"].startswith("text/csv") and "T-00,1270000,127000,50000,1700000,20000" in csv.text
     assert (await client.get("/api/v1/analytics/fleet", headers=fx.auth(w.mgr))).status_code == 403
     sh = await client.post("/api/v1/share", headers=own, json={"view": "collections", "range": "today"})
     assert sh.status_code == 201 and sh.json()["sent_to"] == owner.phone

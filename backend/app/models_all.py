@@ -5,6 +5,7 @@ from app.config.models import *  # noqa: F401,F403
 from app.core.db import Base  # noqa: F401
 from app.core.models import *  # noqa: F401,F403
 from app.farmers.models import *  # noqa: F401,F403
+from app.feedback.models import *  # noqa: F401,F403
 from app.fleet.models import *  # noqa: F401,F403
 from app.intake.models import *  # noqa: F401,F403
 from app.jobs.models import *  # noqa: F401,F403

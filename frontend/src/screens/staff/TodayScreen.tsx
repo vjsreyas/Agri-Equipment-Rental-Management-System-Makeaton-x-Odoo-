@@ -6,7 +6,8 @@ import { useAuth } from '../../auth/AuthContext';
 import { useI18n } from '../../i18n';
 import type { DictKey } from '../../i18n/dict';
 import { useFmt } from '../../lib/format';
-import { Button, StatusTag } from '../../components/ui';
+import { Button } from '../../components/ui';
+import { ServiceName, villageName } from '../../api/shared';
 import { QueryState, useToast } from '../../components/kit';
 import type { S } from '../../api/client';
 
@@ -33,6 +34,45 @@ function actionLink(a: S<'ActionItem'>): string | null {
   return null;
 }
 
+function ForecastPanel() {
+  const { t, pick } = useI18n();
+  const fmt = useFmt();
+  const [shown, setShown] = useState(false);
+  const q = useApi('/api/v1/forecast/bookings', {}, { enabled: shown, staleTime: 300_000, retry: false });
+  const d = q.data;
+  return (
+    <section className="bg-white border border-[#E2E7E1] rounded-xl p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[17px] font-semibold text-[#141E19]">{t('forecast.title')}</h2>
+        <div className="flex items-center gap-2">
+          {d && <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#EFF3EE] text-[#4E5D55]">{d.source === 'ai' ? t('forecast.ai') : t('forecast.pattern')}</span>}
+          {shown && <Button size="sm" disabled={q.isFetching} onClick={() => q.refetch()}>{q.isFetching ? t('common.loading') : t('forecast.refresh')}</Button>}
+        </div>
+      </div>
+      {!shown && <div className="py-4 text-center"><Button size="sm" variant="primary" onClick={() => setShown(true)}>{t('forecast.refresh')}</Button></div>}
+      {q.isError && <div className="py-6 text-center text-[13px] text-[#718077]">{t('forecast.unavailable')}</div>}
+      {d && <p className="text-[12.5px] text-[#718077] mt-0.5">{d.summary}</p>}
+      {d && d.items.length === 0 && <div className="py-6 text-center text-[13px] text-[#718077]">{t('forecast.empty')}</div>}
+      {d && d.items.length > 0 && (
+        <ul className="mt-3 divide-y divide-[#EEF2ED]">
+          {d.items.map((i) => (
+            <li key={`${i.farmer_id}-${i.service_code}`} className="py-2.5 flex items-start justify-between gap-3 text-[12.5px]">
+              <div className="min-w-0">
+                <div className="text-[#141E19]"><span className="font-medium">{i.farmer_name}</span> · <ServiceName code={i.service_code} />{villageName(i.village, pick) ? ` · ${villageName(i.village, pick)}` : ''}</div>
+                <div className="text-[11.5px] text-[#718077]">{i.reason}</div>
+              </div>
+              <div className="shrink-0 text-right">
+                <div className="font-medium tabular-nums">{fmt.date(i.expected_from)}{i.expected_to !== i.expected_from ? ` – ${fmt.date(i.expected_to)}` : ''}</div>
+                <div className="text-[11.5px] text-[#718077]">{t('forecast.confidence')} {Math.round(i.confidence * 100)}%{i.expected_acres ? ` · ${i.expected_acres} ac` : ''}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function TodayScreen() {
   const { t, e } = useI18n();
   const fmt = useFmt();
@@ -40,7 +80,6 @@ export function TodayScreen() {
   const nav = useNavigate();
   const toast = useToast();
   const today = useApi('/api/v1/today');
-  const owner = useApi('/api/v1/analytics/today', {}, { enabled: can('analytics.read') });
   const board = useApi('/api/v1/board', { query: { kinds: ['operator'] } }, { enabled: can('board.read') });
   const ops = useApi('/api/v1/operators', {}, { enabled: can('board.read') });
   const doneCb = useApiMutation('patch', '/api/v1/callbacks/{callback_id}', ['/api/v1/today', '/api/v1/callbacks', '/api/v1/inbox']);
@@ -52,9 +91,10 @@ export function TodayScreen() {
   const onLeave = new Set((ops.data?.items ?? []).filter((o) => o.on_leave_now).map((o) => o.id));
 
   return (
-    <div className="space-y-5">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className="xl:col-span-8 space-y-5 min-w-0">
       <QueryState q={today}>
-        <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           {COUNTERS.map(({ key, icon: Icon, to, danger }) => {
             const v = today.data?.counters[key] ?? 0;
             const red = danger && v > 0;
@@ -79,8 +119,7 @@ export function TodayScreen() {
         </div>
       </QueryState>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <section className="xl:col-span-8 bg-white border border-[#E2E7E1] rounded-xl p-5">
+        <section className="bg-white border border-[#E2E7E1] rounded-xl p-5">
           <h2 className="text-[17px] font-semibold text-[#141E19]">{t('today.actions')}</h2>
           <p className="text-[12.5px] text-[#718077] mt-0.5">{t('today.actionsSub')}</p>
           <div className="flex items-center gap-2 mt-4 flex-wrap">
@@ -129,27 +168,10 @@ export function TodayScreen() {
             {today.data && shown.length === 0 && <div className="py-10 text-center text-[13px] text-[#718077]">{t('today.empty')}</div>}
           </div>
         </section>
+        {can('analytics.read') && <ForecastPanel />}
+      </div>
 
         <div className="xl:col-span-4 space-y-5">
-          {owner.data && (
-            <section className="bg-white border border-[#E2E7E1] rounded-xl p-5 space-y-3">
-              <h2 className="text-[15px] font-semibold text-[#141E19]">{t('nav.analytics')} · {fmt.date(owner.data.date)}</h2>
-              <dl className="grid grid-cols-2 gap-3 text-[12.5px]">
-                <div><dt className="text-[#718077]">{t('today.earned')}</dt><dd className="text-[18px] font-semibold tabular-nums">{fmt.money(owner.data.earned_today_paise)}</dd></div>
-                <div><dt className="text-[#718077]">{t('today.collected')}</dt><dd className="text-[18px] font-semibold tabular-nums">{fmt.money(owner.data.collected_today_paise)}</dd></div>
-                <div><dt className="text-[#718077]">{t('today.availableMachines')}</dt><dd className="text-[18px] font-semibold tabular-nums">{owner.data.available_machines}</dd></div>
-                <div><dt className="text-[#718077]">{t('today.openRequests')}</dt><dd className="text-[18px] font-semibold tabular-nums">{owner.data.open_requests}</dd></div>
-              </dl>
-              {owner.data.jobs_by_status.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {owner.data.jobs_by_status.map((s) => (
-                    <StatusTag key={s.state} label={`${e('job_state', s.state)}: ${s.count}`} />
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
           {board.data && (
             <section className="bg-white border border-[#E2E7E1] rounded-xl p-5">
               <h2 className="text-[15px] font-semibold text-[#141E19]">{t('today.operators')}</h2>
@@ -180,7 +202,6 @@ export function TodayScreen() {
             </section>
           )}
         </div>
-      </div>
     </div>
   );
 }

@@ -97,12 +97,11 @@ async def test_at01_hindi_voice_note_becomes_request(owner_db, client, _env):
     assert body["area_value"] == "12.000" and body["area_unit"] == "bigha"
     assert body["land_factor"] == "0.6250" and body["acres"] == "7.500"
     assert body["preferred_from"] == (ist_today() + timedelta(days=1)).isoformat()
-    # complete WhatsApp request is booked automatically; with no fleet it joins the queue
     assert body["state"] == "converted" and body["needs_review"] is False and body["booking_id"]
     assert {"area_value", "area_unit", "service", "preferred_date"} <= set(body["confidence"])
     assert body["media_key"] and body["media_key"] in _env and body["transcript"]
     sent = [b for _, b in FakeWhatsApp.sent]
-    assert any(body["ref"] in b and "कतार" in b for b in sent)  # no fleet: booked straight into the queue, no separate "received" ack
+    assert any(body["ref"] in b and "कतार" in b for b in sent)
 
 
 async def test_at02_same_webhook_twice(owner_db, client):
@@ -115,7 +114,7 @@ async def test_at02_same_webhook_twice(owner_db, client):
     assert a.json()["event_id"] == b.json()["event_id"]
     await drain()
     assert await count(db, "inbound_event") == 1 and await count(db, "request") == 1 and await count(db, "booking") == 1
-    assert len(FakeWhatsApp.sent) == await count(db, "outbox_message") == 2
+    assert len(FakeWhatsApp.sent) == await count(db, "outbox_message") == 1
 
 
 async def test_at03_missed_call_is_a_callback_only(owner_db, client):
@@ -150,7 +149,7 @@ async def test_at04_returning_farmer_matched_and_field_suggested(owner_db, clien
     rid = await only_request(db)
     body = (await client.get(f"/api/v1/requests/{rid}", headers=fx.auth(mgr))).json()
     assert body["farmer"]["id"] == str(f.id) and await count(db, "farmer") == 1
-    assert body["field_id"] == str(field.id)  # the only saved field is used when no area was said
+    assert body["field_id"] == str(field.id)
     assert [x["id"] for x in body["suggested_fields"]] == [str(field.id)]
     assert body["village"]["name"] == "Rampur" and body["acres"] == "7.500"
 
@@ -253,13 +252,16 @@ async def test_inbox_orders_by_original_receipt_and_removes_mock(owner_db, clien
     await client.post("/api/v1/webhooks/missed-call", json={"provider_call_id": "c9", "phone": "+919826077777"},
                       headers={"X-Webhook-Secret": settings.telephony_webhook_secret})
     await drain()
-    resp = await client.get("/api/v1/inbox", headers=fx.auth(mgr))
+    newest = (await client.get("/api/v1/inbox", headers=fx.auth(mgr))).json()["items"]
+    assert [i["kind"] for i in newest] == ["callback", "request", "request"] and newest[2]["id"] == str(old.id)
+    assert len((await client.get("/api/v1/inbox?q=Farmer", headers=fx.auth(mgr))).json()["items"]) == 2
+    resp = await client.get("/api/v1/inbox?order=oldest", headers=fx.auth(mgr))
     assert "x-mock" not in resp.headers
     items = resp.json()["items"]
     assert [i["kind"] for i in items] == ["request", "request", "callback"]
     assert [i["id"] for i in items[:2]] == [str(old.id), str(new.id)] and items[0]["urgent"] is True
-    page = (await client.get("/api/v1/inbox?limit=2", headers=fx.auth(mgr))).json()
-    rest = (await client.get(f"/api/v1/inbox?limit=2&cursor={page['next_cursor']}", headers=fx.auth(mgr))).json()
+    page = (await client.get("/api/v1/inbox?order=oldest&limit=2", headers=fx.auth(mgr))).json()
+    rest = (await client.get(f"/api/v1/inbox?order=oldest&limit=2&cursor={page['next_cursor']}", headers=fx.auth(mgr))).json()
     assert len(page["items"]) == 2 and [i["kind"] for i in rest["items"]] == ["callback"] and rest["next_cursor"] is None
 
 

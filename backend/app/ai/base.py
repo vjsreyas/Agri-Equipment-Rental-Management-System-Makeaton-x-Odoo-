@@ -18,7 +18,6 @@ class Scored(BaseModel):
 class Extraction(BaseModel):
     'Strict schema the LLM must return (INT-02 step 3). Unknown keys are rejected.'
     model_config = {"extra": "forbid"}
-    # Name, location and field are only said on a farmer's first message; they stay empty afterwards.
     farmer_name: Scored = Scored()
     location: Scored = Scored()
     field_name: Scored = Scored()
@@ -37,6 +36,33 @@ def parse_extraction(raw: str) -> Extraction | None:
         text = text.strip("`").removeprefix("json").strip()
     try:
         return Extraction.model_validate(json.loads(text))
+    except (ValueError, ValidationError):
+        return None
+
+
+FEEDBACK_TAGS = ("price", "quality", "delay", "operator", "availability", "payment", "communication", "other")
+
+
+class FeedbackAnalysis(BaseModel):
+    'Strict schema the LLM must return for a farmer feedback message. Internal only, never sent to farmers.'
+    model_config = {"extra": "forbid"}
+    sentiment: str = Field("neutral", pattern="^(positive|neutral|negative)$")
+    tags: list[str] = []
+    summary: str = Field("", max_length=300)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v):
+        return [t for t in dict.fromkeys(v) if t in FEEDBACK_TAGS]
+
+
+def parse_feedback(raw: str) -> FeedbackAnalysis | None:
+    import json
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.strip("`").removeprefix("json").strip()
+    try:
+        return FeedbackAnalysis.model_validate(json.loads(text))
     except (ValueError, ValidationError):
         return None
 
@@ -61,9 +87,44 @@ class Extractor(Protocol):
         ...
 
 
+class FeedbackAnalyzer(Protocol):
+    async def analyze_raw(self, text: str) -> str:
+        ...
+
+
 class WhatsApp(Protocol):
     async def send_text(self, to_phone: str, body: str) -> str:
         ...
 
     async def download_media(self, media_id: str) -> tuple[bytes, str]:
         ...
+
+
+FEEDBACK_TAGS = ("price", "quality", "delay", "operator", "availability", "payment", "communication", "other")
+
+
+class FeedbackAnalysis(BaseModel):
+    'Strict schema for the feedback analysis. Unknown keys and unknown tags are rejected.'
+    model_config = {"extra": "forbid"}
+    sentiment: str = Field(pattern=r"^(positive|neutral|negative)$")
+    tags: list[str] = []
+    summary: str = Field("", max_length=300)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v):
+        bad = [t for t in v if t not in FEEDBACK_TAGS]
+        if bad:
+            raise ValueError(f"unknown tags {bad}")
+        return list(dict.fromkeys(v))
+
+
+def parse_feedback(raw: str) -> FeedbackAnalysis | None:
+    import json
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.strip("`").removeprefix("json").strip()
+    try:
+        return FeedbackAnalysis.model_validate(json.loads(text))
+    except (ValueError, ValidationError):
+        return None

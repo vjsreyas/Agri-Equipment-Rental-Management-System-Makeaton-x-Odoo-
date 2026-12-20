@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { CommandPalette } from './CommandPalette';
+import { ChangePassword, SecurityGate } from './SecurityGate';
 import {
-  Activity, BarChart3, BookOpen, CalendarRange, ChevronDown, ClipboardCheck, Hammer, Home, Inbox,
-  ListOrdered, LogOut, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, Settings, Tractor, Users, X,
+  Activity, BarChart3, BookOpen, CalendarRange, ChevronDown, ClipboardCheck, Home, Inbox,
+  ListOrdered, KeyRound, LogOut, MessageSquareHeart, Wallet, Receipt, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, Settings, Tractor, Users, X,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
@@ -23,9 +24,11 @@ export const NAV: NavDef[] = [
   { to: '/queue', label: 'nav.queue', icon: ListOrdered, perm: 'bookings.manage', ready: true, group: 'ops' },
   { to: '/farmers', label: 'nav.farmers', icon: Users, perm: 'farmers.manage', ready: true, group: 'fleet' },
   { to: '/jobs', label: 'nav.jobs', icon: ClipboardCheck, perm: 'jobs.read', ready: true, group: 'fleet' },
-  { to: '/fleet', label: 'nav.fleet', icon: Tractor, perm: 'fleet.read', ready: true, group: 'fleet' },
-  { to: '/tools', label: 'nav.tools', icon: Hammer, perm: 'tools.manage', ready: true, group: 'fleet' },
+  { to: '/collections', label: 'nav.collections', icon: Tractor, perm: 'fleet.read', ready: true, group: 'fleet' },
+  { to: '/feedback', label: 'nav.feedback', icon: MessageSquareHeart, perm: 'feedback.manage', ready: true, group: 'fleet' },
   { to: '/khata', label: 'nav.khata', icon: BookOpen, perm: 'khata.read', ready: true, group: 'money' },
+  { to: '/payroll', label: 'nav.payroll', icon: Wallet, perm: 'payroll.read', ready: true, group: 'money' },
+  { to: '/expenses', label: 'nav.expenses', icon: Receipt, perm: 'analytics.read', ready: true, group: 'money' },
   { to: '/analytics', label: 'nav.analytics', icon: BarChart3, perm: 'analytics.read', ready: true, group: 'money' },
 ];
 const FOOT: NavDef[] = [
@@ -33,7 +36,7 @@ const FOOT: NavDef[] = [
   { to: '/system', label: 'nav.system', icon: Activity, perm: 'settings.write', ready: true, group: 'admin' },
 ];
 const GROUPS: { key: NavDef['group']; label: DictKey }[] = [
-  { key: 'ops', label: 'nav.group.ops' }, { key: 'fleet', label: 'nav.group.fleet' }, { key: 'money', label: 'nav.group.money' },
+  { key: 'ops', label: 'nav.group.ops' }, { key: 'fleet', label: 'nav.group.people' }, { key: 'money', label: 'nav.group.money' },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -46,6 +49,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [cmd, setCmd] = useState(false);
+  const [pw, setPw] = useState(false);
   const live = useLiveUpdates(['inbox', 'board', 'queue', 'jobs', 'tools', 'fleet']);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -167,6 +171,9 @@ export function Layout({ children }: { children: ReactNode }) {
               {menuOpen && (
                 <div className="absolute right-0 mt-1.5 w-56 bg-white border border-[#E5E7EB] rounded-lg shadow-lg py-1 z-50">
                   <div className="px-3.5 py-2 text-[12px] text-[#6B7280] border-b border-[#F3F4F6] truncate">{me?.email ?? me?.phone} · {me?.role}</div>
+                  <button type="button" onClick={() => { setMenuOpen(false); setPw(true); }} className="w-full px-3.5 py-2 text-left text-[12.5px] hover:bg-[#F9FAFB] flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-[#17452C]" /> {t('sec.change.menu')}
+                  </button>
                   <button type="button" onClick={() => { logout(); nav('/login'); }} className="w-full px-3.5 py-2 text-left text-[12.5px] hover:bg-[#F9FAFB] flex items-center gap-2">
                     <LogOut className="w-4 h-4 text-[#17452C]" /> {t('common.signout')}
                   </button>
@@ -175,9 +182,10 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="flex-1 min-w-0 bg-[#F9FAFB] p-4 lg:p-6 w-full"><div className="max-w-[1500px] mx-auto">{children}</div></main>
+        <main className="flex-1 min-w-0 bg-[#F9FAFB] p-4 lg:p-6 w-full"><div className="max-w-[1500px] mx-auto"><SecurityGate>{children}</SecurityGate></div></main>
       </div>
       <CommandPalette open={cmd} onClose={() => setCmd(false)} items={all} />
+      {pw && <ChangePassword onClose={() => setPw(false)} />}
     </div>
   );
 }

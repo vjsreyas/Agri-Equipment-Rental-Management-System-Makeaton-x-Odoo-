@@ -8,7 +8,6 @@ import { Button } from './ui';
 type ListPath = { [P in PathsFor<'get'>]: ResponseOf<P, 'get'> extends { items: unknown[]; next_cursor?: unknown } ? P : never }[PathsFor<'get'>];
 type ItemOf<P extends ListPath> = ResponseOf<P, 'get'> extends { items: (infer I)[] } ? I : never;
 
-/** Cursor-paginated list: flattens pages, exposes load-more. */
 export function usePaged<P extends ListPath>(p: P, query: QueryOf<P, 'get'> | Record<string, unknown> = {}, limit = 50) {
   const q = useInfiniteQuery<{ items: ItemOf<P>[]; next_cursor?: string | null }, ApiError>({
     queryKey: [p, null, { ...query, limit }],
@@ -52,7 +51,6 @@ export function DataTable<T>({ cols, rows, rowKey, onRow, more }: {
   );
 }
 
-/** Paged list wrapped in loading/error state + table. */
 export function PagedTable<P extends ListPath>({ path, query, cols, rowKey, onRow }: {
   path: P; query?: Record<string, unknown>; cols: Col<ItemOf<P>>[]; rowKey: (r: ItemOf<P>) => string; onRow?: (r: ItemOf<P>) => void;
 }) {

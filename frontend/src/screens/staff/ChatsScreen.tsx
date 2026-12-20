@@ -16,6 +16,7 @@ export function ChatsScreen() {
   const [showText, setShowText] = useState(() => localStorage.getItem('dharti.transcripts') !== '0');
   useEffect(() => { localStorage.setItem('dharti.transcripts', showText ? '1' : '0'); }, [showText]);
   const threads = useApi('/api/v1/chats', { query: { q: q || undefined, limit: 200 } }, { refetchInterval: 15_000 });
+  useEffect(() => { const first = threads.data?.items[0]; if (!phone && first && window.matchMedia('(min-width: 1024px)').matches) setSp({ phone: first.phone }, { replace: true }); }, [phone, threads.data?.items[0]?.phone]); // eslint-disable-line react-hooks/exhaustive-deps
   const thread = useApi('/api/v1/chats/{phone}', { path: { phone: phone ?? '' } }, { enabled: !!phone, refetchInterval: 10_000 });
   const toast = useToast();
   const [draft, setDraft] = useState('');

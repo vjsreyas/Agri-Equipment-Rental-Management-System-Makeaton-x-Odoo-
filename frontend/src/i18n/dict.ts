@@ -6,6 +6,9 @@ import { enL5, hiL5 } from './dictL5';
 import { enL6, hiL6 } from './dictL6';
 import { enL7, hiL7 } from './dictL7';
 import { enL8, hiL8 } from './dictL8';
+import { enOp, hiOp } from './dictOp';
+import { enFb, hiFb } from './dictFb';
+import { enNx, hiNx } from './dictNx';
 import { enB, hiB, enumEnB, enumHiB } from './dictB';
 const en = {
   'app.name': 'Dharti Agri Rentals',
@@ -62,13 +65,13 @@ const en = {
   'common.collapse': 'Collapse sidebar',
   'common.menu': 'Menu',
 
-  'surge.label': 'Surge mode',
+  'surge.label': 'Peak Season Mode',
   'surge.on': 'On',
   'surge.off': 'Off',
-  'surge.toggle': 'Toggle surge mode',
+  'surge.toggle': 'Toggle Peak Season Mode',
   'surge.note': 'Trigger note',
-  'surge.confirmOn': 'Turn surge on',
-  'surge.confirmOff': 'Turn surge off',
+  'surge.confirmOn': 'Turn Peak Season Mode on',
+  'surge.confirmOff': 'Turn Peak Season Mode off',
 
   'today.counter.unhandled_events': 'Messages not understood',
   'today.counter.drafts_to_review': 'Requests to check',
@@ -82,6 +85,13 @@ const en = {
   'today.all': 'All',
   'today.open': 'Open',
   'today.empty': 'Nothing needs action right now.',
+  'forecast.title': 'Likely bookings this season',
+  'forecast.ai': 'AI forecast',
+  'forecast.pattern': 'Pattern forecast',
+  'forecast.refresh': 'Refresh',
+  'forecast.empty': 'Not enough booking history yet.',
+  'forecast.unavailable': 'Forecast unavailable right now.',
+  'forecast.confidence': 'Confidence',
   'today.callbackDone': 'Mark handled',
   'today.operators': 'Operators',
   'today.onLeave': 'On leave',
@@ -198,6 +208,9 @@ const en = {
   ...enL6,
   ...enL7,
   ...enL8,
+  ...enOp,
+  ...enFb,
+  ...enNx,
 } as const;
 
 export type DictKey = keyof typeof en;
@@ -212,6 +225,9 @@ const hi: Record<DictKey, string> = {
   ...hiL6,
   ...hiL7,
   ...hiL8,
+  ...hiOp,
+  ...hiFb,
+  ...hiNx,
   'app.name': 'धरती एग्री रेंटल्स',
   'lang.toggle': 'English',
   'common.loading': 'लोड हो रहा है…',
@@ -266,13 +282,13 @@ const hi: Record<DictKey, string> = {
   'common.collapse': 'साइडबार छोटा करें',
   'common.menu': 'मेन्यू',
 
-  'surge.label': 'सर्ज मोड',
+  'surge.label': 'पीक सीज़न मोड',
   'surge.on': 'चालू',
   'surge.off': 'बंद',
-  'surge.toggle': 'सर्ज मोड बदलें',
+  'surge.toggle': 'पीक सीज़न मोड बदलें',
   'surge.note': 'कारण नोट',
-  'surge.confirmOn': 'सर्ज चालू करें',
-  'surge.confirmOff': 'सर्ज बंद करें',
+  'surge.confirmOn': 'पीक सीज़न चालू करें',
+  'surge.confirmOff': 'पीक सीज़न बंद करें',
 
   'today.counter.unhandled_events': 'अनसुलझे संदेश',
   'today.counter.drafts_to_review': 'जाँच हेतु ड्राफ्ट',
@@ -286,6 +302,13 @@ const hi: Record<DictKey, string> = {
   'today.all': 'सभी',
   'today.open': 'खोलें',
   'today.empty': 'अभी कोई काम बाकी नहीं।',
+  'forecast.title': 'इस सीज़न की संभावित बुकिंग',
+  'forecast.ai': 'AI अनुमान',
+  'forecast.pattern': 'पैटर्न अनुमान',
+  'forecast.refresh': 'ताज़ा करें',
+  'forecast.empty': 'अभी बुकिंग का इतिहास पर्याप्त नहीं है।',
+  'forecast.unavailable': 'अनुमान अभी उपलब्ध नहीं है।',
+  'forecast.confidence': 'भरोसा',
   'today.callbackDone': 'हो गया',
   'today.operators': 'ऑपरेटर',
   'today.onLeave': 'छुट्टी पर',

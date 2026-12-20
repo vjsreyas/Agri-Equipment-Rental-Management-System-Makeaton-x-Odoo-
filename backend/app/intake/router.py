@@ -31,12 +31,14 @@ hooks = APIRouter(tags=["webhooks"])
 STAFF_DEP = require(*STAFF)
 
 
-@router.get("/inbox", response_model=Page(InboxItem), summary="Unified inbox sorted by original receipt time (oldest first)")
+@router.get("/inbox", response_model=Page(InboxItem), summary="Unified inbox, newest first by default (order=oldest for the fairness view); q searches name, phone, ref, notes, transcript")
 async def inbox(village_id: uuid.UUID | None = None, service_code: ServiceCode | None = None,
                 source: InboundSource | None = None, state: RequestState | None = None, urgent: bool | None = None,
-                cursor: str | None = None, limit: int = Query(50, le=200), db: AsyncSession = Depends(get_db), _=Depends(STAFF_DEP)):
+                cursor: str | None = None, limit: int = Query(50, le=200), q: str | None = Query(None, max_length=80),
+                order: str = Query("newest", pattern="^(newest|oldest)$"),
+                db: AsyncSession = Depends(get_db), _=Depends(STAFF_DEP)):
     items, nxt = await service.inbox_page(db, village_id=village_id, service_code=service_code, source=source, state=state,
-                                          urgent=urgent, cursor=cursor, limit=limit)
+                                          urgent=urgent, cursor=cursor, limit=limit, q=q, newest_first=order == "newest")
     return {"items": items, "next_cursor": nxt}
 
 
@@ -85,11 +87,8 @@ async def clear_chats(db: AsyncSession = Depends(get_db), actor=Depends(require(
     from app.core import storage
     keys = (await db.execute(text("SELECT media_key FROM inbound_event WHERE media_key IS NOT NULL"))).scalars().all()
     from types import SimpleNamespace
-    who = SimpleNamespace(id=actor.id, role=actor.role)  # the ORM object expires on rollback
-    await db.rollback()  # release the read locks, or TRUNCATE below would wait on this very session
-    # Everything that hangs off a chat or a farmer goes too (requests, bookings, jobs, bills, payments, ledger, tool checkouts).
-    # Fleet, villages, tariffs, settings and staff logins are kept.
-    # The ledger is append-only for the app's own database role, so this reset runs as the migration (owner) role, like the seed.
+    who = SimpleNamespace(id=actor.id, role=actor.role)
+    await db.rollback()
     from sqlalchemy.ext.asyncio import create_async_engine
     eng = create_async_engine(settings.migration_database_url)
     try:

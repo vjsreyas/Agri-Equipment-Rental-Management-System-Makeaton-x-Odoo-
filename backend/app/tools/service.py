@@ -52,9 +52,9 @@ def days_overdue(co: ToolCheckout) -> int:
 
 def day_counts(co: ToolCheckout, at=None) -> tuple[int, int]:
     end = at or co.in_at or utcnow()
-    rental = max(1, (ist_date(end) - ist_date(co.out_at)).days)
-    late = max(0, (ist_date(end) - ist_date(co.due_at)).days) if end > co.due_at else 0
-    return rental, late
+    total = max(1, (ist_date(end) - ist_date(co.out_at)).days)
+    late = min(max(0, (ist_date(end) - ist_date(co.due_at)).days) if end > co.due_at else 0, total - 1)
+    return total - late, late
 
 
 async def checkout_out(db, co: ToolCheckout) -> dict:

@@ -347,7 +347,6 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
             pass
     farmer = await farmer_by_phone(db, ev.phone) or await find_or_create_farmer(db, ev.phone, None, None)
     village, village_id, field_id = None, farmer.village_id, None
-    # First-time details (name, location, field) are said once, then kept on the farmer.
     if ex.farmer_name.value and farmer.name == farmer.phone:
         farmer.name = re.sub(r"\s+", " ", str(ex.farmer_name.value)).strip(" .,!")[:60] or farmer.name
     if ex.location.value and village_id is None:
@@ -382,7 +381,7 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
     await emit(db, None, "request.drafted", "request", r.id, channels=(CH.inbox,),
                data={"ref": r.ref, "source": r.source, "state": r.state}, after={"state": r.state})
     from app.intake import conversation
-    if r.source not in conversation.WHATSAPP:  # WhatsApp farmers get a booking, a question or a staff-ack instead (see draft_and_book)
+    if r.source not in conversation.WHATSAPP:
         await queue_message(db, ev.phone, TemplateKey.ack, {"ref": r.ref}, farmer.id, dedupe_key=f"ack:{r.id}")
     return r
 
@@ -418,7 +417,7 @@ async def draft_and_book(db, ev: InboundEvent, transcript: str, stt_name: str) -
         await conversation.book(db, r.id)
     elif r.state == RequestState.needs_review and r.source in conversation.WHATSAPP:
         if not await conversation.ask_missing(db, r):
-            await conversation.ack(db, r)  # nothing the farmer can add: tell them staff will take it from here
+            await conversation.ack(db, r)
     return r
 
 
@@ -461,7 +460,7 @@ async def patch_request(db, actor, r: Request, changes: dict) -> Request:
     r.confidence, r.extracted = conf, ex
     r.missing_fields = missing(r)
     if verify:
-        if r.missing_fields:
+        if r.missing_fields and settings.strict_required_fields:
             raise AppError(ErrorCode.VALIDATION_FAILED, "Fill the missing fields before marking verified.", {"required": r.missing_fields})
         ex["invalid"] = []
         r.extracted = ex
@@ -525,7 +524,8 @@ def _urgent(pref, received: datetime) -> bool:
 
 
 async def inbox_page(db, *, village_id=None, service_code=None, source=None, state=None, urgent=None,
-                     cursor: str | None = None, limit: int = 50) -> tuple[list[dict], str | None]:
+                     cursor: str | None = None, limit: int = 50, q: str | None = None,
+                     newest_first: bool = True) -> tuple[list[dict], str | None]:
     from sqlalchemy import and_, or_
     from app.core.pagination import decode, encode
     now = utcnow()
@@ -535,7 +535,16 @@ async def inbox_page(db, *, village_id=None, service_code=None, source=None, sta
         cur = (datetime.fromisoformat(sv), iv)
 
     def after(col, idc):
-        return [] if not cur else [or_(col > cur[0], and_(col == cur[0], idc > uuid.UUID(cur[1])))]
+        if not cur:
+            return []
+        if newest_first:
+            return [or_(col < cur[0], and_(col == cur[0], idc < uuid.UUID(cur[1])))]
+        return [or_(col > cur[0], and_(col == cur[0], idc > uuid.UUID(cur[1])))]
+
+    def order(col, idc):
+        return (col.desc(), idc.desc()) if newest_first else (col, idc)
+
+    like = f"%{q.strip()}%" if q and q.strip() else None
 
     items: list[tuple[datetime, str, dict]] = []
     rq = select(Request).where(Request.parent_request_id.is_(None), *after(Request.received_at, Request.id))
@@ -546,7 +555,10 @@ async def inbox_page(db, *, village_id=None, service_code=None, source=None, sta
     for col, val in ((Request.village_id, village_id), (Request.service_code, service_code), (Request.source, source)):
         if val:
             rq = rq.where(col == val)
-    reqs = (await db.execute(rq.order_by(Request.received_at, Request.id).limit(limit + 1))).scalars().all()
+    if like:
+        rq = rq.where(or_(Request.ref.ilike(like), Request.phone.ilike(like), Request.transcript.ilike(like), Request.notes.ilike(like),
+                          Request.farmer_id.in_(select(Farmer.id).where(Farmer.name.ilike(like)))))
+    reqs = (await db.execute(rq.order_by(*order(Request.received_at, Request.id)).limit(limit + 1))).scalars().all()
     farmers = {f.id: f for f in (await db.execute(select(Farmer).where(Farmer.id.in_({r.farmer_id for r in reqs if r.farmer_id})))).scalars()} if reqs else {}
     vids = {r.village_id for r in reqs if r.village_id}
     vname = {v.id: v.name for v in (await db.execute(select(Village).where(Village.id.in_(vids)))).scalars()} if vids else {}
@@ -567,7 +579,9 @@ async def inbox_page(db, *, village_id=None, service_code=None, source=None, sta
               .where(CallbackTask.done_at.is_(None), *after(ev_at, CallbackTask.id)))
         if source:
             cq = cq.where(InboundEvent.source == source)
-        for cb, ev in (await db.execute(cq.order_by(ev_at, CallbackTask.id).limit(limit + 1))).all():
+        if like:
+            cq = cq.where(or_(CallbackTask.phone.ilike(like), CallbackTask.farmer_id.in_(select(Farmer.id).where(Farmer.name.ilike(like)))))
+        for cb, ev in (await db.execute(cq.order_by(*order(ev_at, CallbackTask.id)).limit(limit + 1))).all():
             at = ev.received_at if ev else cb.created_at
             u = utcnow() - at > timedelta(hours=2)
             if urgent is not None and u != urgent:
@@ -582,7 +596,9 @@ async def inbox_page(db, *, village_id=None, service_code=None, source=None, sta
                                         *after(InboundEvent.received_at, InboundEvent.id))
         if source:
             uq = uq.where(InboundEvent.source == source)
-        for ev in (await db.execute(uq.order_by(InboundEvent.received_at, InboundEvent.id).limit(limit + 1))).scalars():
+        if like:
+            uq = uq.where(or_(InboundEvent.phone.ilike(like), InboundEvent.transcript.ilike(like)))
+        for ev in (await db.execute(uq.order_by(*order(InboundEvent.received_at, InboundEvent.id)).limit(limit + 1))).scalars():
             u = utcnow() - ev.received_at > timedelta(hours=2)
             if urgent is not None and u != urgent:
                 continue
@@ -591,7 +607,7 @@ async def inbox_page(db, *, village_id=None, service_code=None, source=None, sta
                 "age_seconds": int((now - ev.received_at).total_seconds()), "farmer_name": None, "village_name": None, "phone": ev.phone,
                 "service_code": None, "preferred_from": None, "min_confidence": None, "missing_fields": [], "duplicate": False,
                 "callback_status": None, "state": "unhandled", "urgent": u}))
-    items.sort(key=lambda t: (t[0], t[1]))
+    items.sort(key=lambda t: (t[0], t[1]), reverse=newest_first)
     nxt = None
     if len(items) > limit:
         items = items[:limit]

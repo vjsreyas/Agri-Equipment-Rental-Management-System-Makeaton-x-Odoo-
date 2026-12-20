@@ -22,3 +22,18 @@ class StaffUser(Entity):
     active: Mapped[bool] = mapped_column(default=True, server_default="true")
     failed_logins: Mapped[int] = mapped_column(default=0, server_default="0")
     locked_until: Mapped[datetime | None]
+    must_change_password: Mapped[bool] = mapped_column(default=False, server_default="false")
+
+
+class AuthSession(Entity):
+    'One signed-in device. The refresh token is rotated on every use; replaying an old one kills the session.'
+    __tablename__ = "auth_session"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("staff_user.id"), index=True)
+    refresh_hash: Mapped[str]
+    prev_refresh_hash: Mapped[str | None]
+    prev_valid_until: Mapped[datetime | None]
+    expires_at: Mapped[datetime]
+    revoked_at: Mapped[datetime | None]
+    last_used_at: Mapped[datetime | None]
+    ip: Mapped[str | None]
+    user_agent: Mapped[str | None]

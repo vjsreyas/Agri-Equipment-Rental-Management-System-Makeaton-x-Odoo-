@@ -4,13 +4,21 @@ type Draft = S<'SyncDraft'>;
 export interface StoredDraft { draft: Draft; blob?: Blob; blobPurpose?: S<'MediaPurpose'>; blobField?: 'event' | 'confirm' | 'breakdown'; error?: string }
 
 const DB = 'dharti-op';
+let dbp: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
-  return new Promise((res, rej) => {
+  if (dbp) return dbp;
+  dbp = new Promise((res, rej) => {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => { r.result.createObjectStore('drafts', { keyPath: 'draft.client_key' }); r.result.createObjectStore('cache'); };
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
+    r.onsuccess = () => {
+      const db = r.result;
+      db.onversionchange = () => { db.close(); dbp = null; };
+      db.onclose = () => { dbp = null; };
+      res(db);
+    };
+    r.onerror = () => { dbp = null; rej(r.error); };
   });
+  return dbp;
 }
 async function tx<T>(store: 'drafts' | 'cache', mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
@@ -42,7 +50,6 @@ export async function uploadMedia(blob: Blob, purpose: S<'MediaPurpose'>): Promi
 }
 
 let running = false;
-/** Upload pending photos, then push all drafts. Idempotent by client_key; safe to call repeatedly. */
 export async function syncNow(): Promise<{ applied: number; rejected: number }> {
   if (running || !navigator.onLine) return { applied: 0, rejected: 0 };
   running = true;
@@ -67,7 +74,7 @@ export async function syncNow(): Promise<{ applied: number; rejected: number }> 
         if (d) await putDraft({ ...d, error: r.error?.message ?? 'rejected' });
       } else { applied++; await delDraft(r.client_key); }
     }
-  } catch { /* offline or server error: drafts stay queued */ }
+  } catch {}
   finally { running = false; }
   return { applied, rejected };
 }

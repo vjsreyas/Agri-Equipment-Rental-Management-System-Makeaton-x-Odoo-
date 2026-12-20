@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.analytics import service
-from app.analytics.schemas import (AnalyticsTodayOut, CollectionsOut, FleetAnalyticsOut, PublicBillOut, PublicQueueOut, SeasonOut,
+from app.analytics import forecast as forecast_svc, service
+from app.analytics.schemas import (AnalyticsTodayOut, CollectionsOut, FleetAnalyticsOut, ForecastOut, PublicBillOut, PublicQueueOut, SeasonOut,
                                    ShareIn, ShareOut, SnapshotOut, SseEvent, TodayOut)
 from app.audit.service import emit
 from app.billing import public
@@ -15,7 +15,7 @@ from app.core.db import get_db
 from app.core.enums import AnalyticsRange, ErrorCode, ExportView, Role, ServiceCode, SseChannel, TemplateKey
 from app.core.errors import AppError, not_found
 from app.core.links import public_url, verify
-from app.core.security import STAFF, current_user, require
+from app.core.security import STAFF, current_user, require, stream_user
 from app.core.sse import stream
 from app.core.timeutil import utcnow
 from app.notify.service import queue_message
@@ -35,6 +35,12 @@ async def _filters(range: AnalyticsRange = AnalyticsRange.today, date_from: date
 @router.get("/today", response_model=TodayOut, tags=["today"], summary="Home: counters + action list for staff")
 async def today(db: AsyncSession = Depends(get_db), _=Depends(require(*STAFF, Role.mechanic))):
     return await service.home(db)
+
+
+@router.get("/forecast/bookings", response_model=ForecastOut, tags=["today"],
+            summary="Likely bookings this season, crafted live from each farmer's past pattern (AI when enabled)")
+async def forecast_bookings(db: AsyncSession = Depends(get_db), _=Depends(require(*STAFF, Role.owner))):
+    return await forecast_svc.forecast(db)
 
 
 @router.get("/analytics/today", response_model=AnalyticsTodayOut, summary="Owner: today")
@@ -120,7 +126,7 @@ async def bill_cash(token: str, db: AsyncSession = Depends(get_db)):
                data={"farmer": farmer.name, "amount_paise": b["balance_paise"]})
     await queue_message(db, farmer.phone, TemplateKey.cash_noted, {"amount": inr(max(b["balance_paise"], 0))}, farmer.id,
                         dedupe_key=f"cash_noted:{farmer.id}:{b['balance_paise']}")
-    await db.commit()  # the audit entry and the WhatsApp receipt note must survive the request
+    await db.commit()
     return {"ok": True}
 
 
@@ -146,10 +152,10 @@ async def queue_page(token: str, service_code: ServiceCode = Query(ServiceCode.s
                        "estimated_day": i["preferred_from"]} for i in q["items"]], "updated_at": utcnow()}
 
 
-@live.get("/stream", response_class=StreamingResponse, summary="Server-sent events. Auth: Bearer header or ?access_token=",
+@live.get("/stream", response_class=StreamingResponse, summary="Server-sent events. Auth: Bearer header or a 60 s ?ticket= from POST /auth/stream-ticket",
           responses={200: {"model": SseEvent, "content": {"text/event-stream": {}}, "description": "SSE stream; data = SseEvent JSON"}})
 async def sse(channels: list[SseChannel] = Query(list(SseChannel), description="Channels to subscribe to"),
-              user=Depends(current_user)):
+              user=Depends(stream_user)):
     if user.role == Role.operator:
         channels = [c for c in channels if c == SseChannel.jobs]
     return StreamingResponse(stream(frozenset(c.value for c in channels)), media_type="text/event-stream",

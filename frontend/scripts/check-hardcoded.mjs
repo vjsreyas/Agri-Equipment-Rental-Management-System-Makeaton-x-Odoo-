@@ -1,4 +1,3 @@
-// Fails on rupee amounts, phone numbers or money-like literals inside screens.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 const bad = [/₹\s?\d/, /\bRs\.?\s?\d/, /\+91\d{6,}/, /['"`]\d{4,}['"`]/];

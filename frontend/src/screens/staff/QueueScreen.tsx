@@ -11,7 +11,7 @@ import { useFmt } from '../../lib/format';
 function usePane(name: string): [boolean, () => void] {
   const key = `dharti.pane.queue.${name}`;
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) !== '0'; } catch { return true; } });
-  return [open, () => setOpen((o) => { try { localStorage.setItem(key, o ? '0' : '1'); } catch { /* ignore */ } return !o; })];
+  return [open, () => setOpen((o) => { try { localStorage.setItem(key, o ? '0' : '1'); } catch {} return !o; })];
 }
 
 export function QueueScreen() {

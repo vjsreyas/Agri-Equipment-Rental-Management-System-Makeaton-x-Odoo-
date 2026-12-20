@@ -59,10 +59,12 @@ class AnalyticsTodayOut(Schema):
 
 
 class CostBreakdown(Schema):
-    model_config = ex({"wages_paise": 120000, "maintenance_paise": 50000, "other_paise": 0})
+    model_config = ex({"wages_paise": 120000, "maintenance_paise": 50000, "diesel_paise": 80000, "diesel_litres": "850.0", "other_paise": 0})
     wages_paise: int = F("Operator wages for its jobs.")
     maintenance_paise: int = F("Maintenance labour + parts.")
-    other_paise: int = F("Other approved expenses.")
+    diesel_paise: int = F("Diesel fills in the period (seasonal entries, owner-approved).")
+    diesel_litres: Decimal = F("Litres of diesel filled in the period.")
+    other_paise: int = F("Other approved expenses (excluding diesel).")
 
 
 class MachineEconomics(Schema):
@@ -150,9 +152,31 @@ class ShareOut(Schema):
     sent_to: str | None = O("Owner's WhatsApp it was sent to.")
 
 
+class PublicWorkDetail(Schema):
+    model_config = ex({"booking_ref": "B-5012", "field_label": "Nadi wala khet", "machine": "Mahindra 575 DI (T-01)", "implement": "Rotavator 6 ft",
+                       "operator": "Suresh Yadav", "started_at": TS, "ended_at": TS, "meter_start": "1200.0", "meter_end": "1205.0",
+                       "meter_hours": "5.0", "non_billable_minutes": 60, "acres_done": "3.000", "confirm_method": "otp",
+                       "field_photo_url": None})
+    booking_ref: str = F("Booking reference.")
+    field_label: str | None = O("Field name.")
+    machine: str | None = O("Machine used.")
+    implement: str | None = O("Implement used.")
+    operator: str | None = O("Operator name.")
+    started_at: datetime | None = O("Work started.")
+    ended_at: datetime | None = O("Work ended.")
+    meter_start: Decimal | None = O("Hour meter at start.")
+    meter_end: Decimal | None = O("Hour meter at end.")
+    meter_hours: Decimal | None = O("Meter hours (end minus start).")
+    non_billable_minutes: int = O("Approved non-billable downtime (not charged).", 0)
+    acres_done: Decimal | None = O("Area recorded by the operator, acres.")
+    confirm_method: str | None = O("How the farmer confirmed (otp, tap_photo).")
+    field_photo_url: str | None = O("Signed URL of the finished-field photo (short-lived).")
+
+
 class PublicBillLine(Schema):
     model_config = ex({"date": "2026-12-19", "service_hi": "ट्रैक्टर + रोटावेटर", "service_en": "Tractor + Rotavator", "qty": "4.0",
-                       "unit_hi": "घंटा", "rate_paise": 100000, "amount_paise": 400000})
+                       "unit_hi": "घंटा", "rate_paise": 100000, "amount_paise": 400000, "kind": "service", "work": example_of(PublicWorkDetail)})
+    invoice_number: str | None = O("Bill number this line belongs to (one bill per task per day).")
     date: Date = F("Job date.")
     service_hi: str = F("Service in Hindi.")
     service_en: str = F("Service in English.")
@@ -160,6 +184,8 @@ class PublicBillLine(Schema):
     unit_hi: str = F("Unit in Hindi.")
     rate_paise: int = F("Rate.")
     amount_paise: int = F("Amount.")
+    kind: str | None = O("Line kind (service, tool_rent, late_days, damage, group_discount, adjustment).")
+    work: PublicWorkDetail | None = O("Work-done details for machine jobs (meter, area, operator).")
 
 
 class PublicPayment(Schema):
@@ -167,6 +193,19 @@ class PublicPayment(Schema):
     date: Date = F("Date.")
     method: str = F("cash/upi.")
     amount_paise: int = F("Amount.")
+
+
+class PublicInvoiceCard(Schema):
+    model_config = ex({"number": "INV-12", "date": "2026-12-19", "services_hi": ["सीड ड्रिल"], "services_en": ["Seed Drill"], "total_paise": 400000,
+                       "paid_paise": 0, "balance_paise": 400000, "upi_qr_payload": "upi://pay?pa=dhartiagri@upi&am=4000&cu=INR"})
+    number: str = F("Bill number.")
+    date: Date = F("Day the work was done.")
+    services_hi: list[str] = F("Services billed, Hindi.")
+    services_en: list[str] = F("Services billed, English.")
+    total_paise: int = F("Bill total.")
+    paid_paise: int = F("Paid against this bill.")
+    balance_paise: int = F("Still to pay on this bill.")
+    upi_qr_payload: str = F("UPI deep link for exactly this bill.")
 
 
 class PublicBillOut(Schema):
@@ -177,6 +216,7 @@ class PublicBillOut(Schema):
     farmer_name: str = F("Farmer.")
     village: str | None = O("Village.")
     phone_masked: str = F("Masked phone.")
+    invoices: list[PublicInvoiceCard] = O("One card per bill (per task per day), highest bill number first.", default_factory=list)
     lines: list[PublicBillLine] = F("Job lines.")
     payments: list[PublicPayment] = F("Payments.")
     total_paise: int = F("Total.")
@@ -225,3 +265,28 @@ class SnapshotOut(Schema):
     fleet: FleetAnalyticsOut | None = O("Fleet view.")
     collections: CollectionsOut | None = O("Collections view.")
     season: SeasonOut | None = O("Season view.")
+
+
+class ForecastItem(Schema):
+    model_config = ex({"farmer_id": ID_GENERIC, "farmer_name": "Sreenivas", "service_code": "seed_drill", "village": None,
+                       "expected_from": "2027-06-20", "expected_to": "2027-06-27", "expected_acres": "8.0", "confidence": 0.7,
+                       "reason": "Booked every June for the last two seasons."})
+    farmer_id: UUID = F("Farmer.")
+    farmer_name: str = F("Farmer name.")
+    service_code: ServiceCode = F("Service likely to be booked.")
+    village: VillageRef | None = O("Village the work is usually done in.")
+    expected_from: Date = F("Start of the likely booking window.")
+    expected_to: Date = F("End of the likely booking window.")
+    expected_acres: Decimal | None = O("Typical area.")
+    confidence: float = F("0..1 confidence in this prediction.", ge=0, le=1)
+    reason: str = F("Why, in one short sentence, based on the farmer's past pattern.")
+
+
+class ForecastOut(Schema):
+    model_config = ex({"generated_at": TS, "source": "ai", "season": "kharif-2027", "summary": "Seed drill demand is expected to peak in late June.",
+                       "items": [example_of(ForecastItem)]})
+    generated_at: datetime = F("When this forecast was computed (it is recomputed on every request).")
+    source: str = F("'ai' when the language model crafted it, 'pattern' for the deterministic history-based fallback.")
+    season: str = F("Season the forecast covers.")
+    summary: str = F("One or two sentences summarising expected demand.")
+    items: list[ForecastItem] = F("Likely bookings, soonest first.")

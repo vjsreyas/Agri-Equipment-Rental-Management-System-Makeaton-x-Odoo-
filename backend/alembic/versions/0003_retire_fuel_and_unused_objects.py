@@ -22,7 +22,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The schema can be restored. Removed fuel and unused payroll rows require a backup.
     op.create_table('pay_period_line',
     sa.Column('operator_id', sa.UUID(), nullable=False),
     sa.Column('period_start', sa.Date(), nullable=False),

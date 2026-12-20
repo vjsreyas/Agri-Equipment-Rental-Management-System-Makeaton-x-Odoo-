@@ -3,7 +3,7 @@ import re
 import uuid
 from datetime import timedelta
 
-from app.ai.base import Catalogue
+from app.ai.base import Catalogue, FEEDBACK_TAGS
 
 DEFAULT_TRANSCRIPT = "Rampur se bol raha hoon, 12 bigha soybean, kal seed drill chahiye."
 
@@ -67,6 +67,67 @@ class FakeExtractor:
                 put("preferred_from", (cat.today + timedelta(days=off)).isoformat(), 0.88)
                 break
         return json.dumps(out)
+
+
+FB_TAGS = {
+    "price": ["price", "rate", "costly", "expensive", "dear", "mahang", "दाम", "रेट", "महंगा", "पैसे"],
+    "quality": ["quality", "work", "clean", "kaam", "काम", "सफाई", "गुणवत्ता"],
+    "delay": ["late", "delay", "wait", "der ", "देर", "इंतज़ार", "इंतजार"],
+    "operator": ["operator", "driver", "behaviour", "ऑपरेटर", "ड्राइवर", "व्यवहार"],
+    "availability": ["available", "not available", "slot", "booking", "नहीं मिला", "उपलब्ध"],
+    "payment": ["payment", "bill", "invoice", "udhaar", "बिल", "भुगतान", "उधार"],
+    "communication": ["call", "phone", "reply", "inform", "बताया", "फोन", "जवाब"],
+}
+FB_POS = ["good", "great", "thanks", "thank", "happy", "best", "excellent", "badhiya", "accha", "अच्छा", "बढ़िया", "धन्यवाद", "शुक्रिया", "खुश"]
+FB_NEG = ["bad", "poor", "late", "worst", "problem", "angry", "costly", "expensive", "delay", "kharab", "mahang",
+          "बुरा", "खराब", "देर", "समस्या", "गलत", "महंगा", "नाराज"]
+
+
+def keyword_feedback(text: str, rating: int | None = None) -> dict:
+    'Deterministic analysis: the fake adapter, and the fallback when the live model fails.'
+    t = (text or "").lower()
+    p, n = sum(w in t for w in FB_POS), sum(w in t for w in FB_NEG)
+    if p == n and rating:
+        sentiment = "positive" if rating >= 4 else "negative" if rating <= 2 else "neutral"
+    else:
+        sentiment = "positive" if p > n else "negative" if n > p else "neutral"
+    tags = [k for k, ws in FB_TAGS.items() if any(w in t for w in ws)] or ["other"]
+    one = " ".join((text or "").split())
+    return {"sentiment": sentiment, "tags": tags, "summary": (one[:140] + "…") if len(one) > 140 else one}
+
+
+class FakeFeedbackAnalyzer:
+    async def analyze_raw(self, text: str) -> str:
+        return json.dumps(keyword_feedback(text))
+
+
+class FakeWhatsApp:
+    sent: list[tuple[str, str]] = []
+    media: dict[str, tuple[bytes, str]] = {}
+    fail_next: int = 0
+
+    async def send_text(self, to_phone: str, body: str) -> str:
+        cls = type(self)
+        if cls.fail_next > 0:
+            cls.fail_next -= 1
+            raise RuntimeError("fake whatsapp: simulated send failure")
+        cls.sent.append((to_phone, body))
+        return f"fake.{uuid.uuid4().hex[:12]}"
+
+    async def download_media(self, media_id: str) -> tuple[bytes, str]:
+        return type(self).media.get(media_id, (DEFAULT_TRANSCRIPT.encode(), "audio/ogg"))
+
+    @classmethod
+    def reset(cls):
+        cls.sent, cls.media, cls.fail_next = [], {}, 0
+class FakeFeedbackAnalyzer:
+    async def analyze_raw(self, text: str) -> str:
+        low = f" {text.lower()} "
+        p, n = sum(w in low for w in FB_POS), sum(w in low for w in FB_NEG)
+        tags = [k for k, ws in FB_TAGS.items() if any(w in low for w in ws)]
+        tags = [t for t in tags if t in FEEDBACK_TAGS] or ["other"]
+        summary = " ".join(text.split())[:140]
+        return json.dumps({"sentiment": "positive" if p > n else "negative" if n > p else "neutral", "tags": tags, "summary": summary})
 
 
 class FakeWhatsApp:

@@ -28,7 +28,7 @@ const hm = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 
 function usePane(name: string, def = true): [boolean, () => void] {
   const key = `dharti.pane.board.${name}`;
   const [open, setOpen] = useState(() => { try { const v = localStorage.getItem(key); return v == null ? def : v === '1'; } catch { return def; } });
-  return [open, () => setOpen((o) => { try { localStorage.setItem(key, o ? '0' : '1'); } catch { /* ignore */ } return !o; })];
+  return [open, () => setOpen((o) => { try { localStorage.setItem(key, o ? '0' : '1'); } catch {} return !o; })];
 }
 
 export function BoardScreen() {
@@ -41,6 +41,7 @@ export function BoardScreen() {
   const bookingId = sp.get('booking');
   const enums = useEnums();
   const [kinds, setKinds] = useState<string[]>([]);
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [drop, setDrop] = useState<{ bookingId: string; start: string; resourceIds?: string[] } | null>(null);
   const { surge, set: setSurge, pending } = useSurge();
@@ -165,10 +166,17 @@ export function BoardScreen() {
                   )}
                 </div>
               </div>
-              {groups.map(([kind, krows]) => (
+              {groups.map(([kind, krows]) => {
+                const busy = krows.filter((r) => r.blocks.some((b) => pos(b))).length;
+                const isOpen = toggled[kind] ?? (busy > 0 || kinds.length > 0);
+                return (
                 <div key={kind}>
-                  <div className="px-3 py-1.5 bg-[#F9FAFB] border-b border-[#E5E7EB] text-[11px] font-bold tracking-wider text-[#4B5563] uppercase">{e('resource_kind', kind)}</div>
-                  {krows.map((row) => (
+                  <button type="button" onClick={() => setToggled((m) => ({ ...m, [kind]: !isOpen }))} aria-expanded={isOpen}
+                    className="w-full flex items-center justify-between px-3 py-1.5 bg-[#F9FAFB] border-b border-[#E5E7EB] text-[11px] font-bold tracking-wider text-[#4B5563] uppercase cursor-pointer">
+                    <span>{e('resource_kind', kind)} <span className="font-medium normal-case tracking-normal text-[#6B7280]">· {busy}/{krows.length}</span></span>
+                    <ChevronRight className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+                  </button>
+                  {isOpen && krows.map((row) => (
                     <div key={row.resource.id} className="flex border-b border-[#E5E7EB] min-h-[44px]">
                       <div className="w-[200px] shrink-0 px-3 py-2 border-r border-[#E5E7EB] text-[12px] font-medium text-[#111827] flex items-center justify-between gap-2">
                         <span className="min-w-0">
@@ -217,7 +225,8 @@ export function BoardScreen() {
                     </div>
                   ))}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
           </>

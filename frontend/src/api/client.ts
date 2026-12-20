@@ -47,43 +47,79 @@ export class ApiError extends Error {
 }
 
 export type Realm = 'staff' | 'operator';
-const KEY = (r: Realm) => `dharti.auth.${r}`;
-interface Stored { access: string; refresh: string }
+// Security model: the refresh token lives ONLY in an HttpOnly cookie the page cannot read. The short-lived access
+// token is held in memory (never localStorage). localStorage keeps just a non-secret "signed in" marker.
+const MARK = (r: Realm) => `dharti.session.${r}`;
 
 let realm: Realm = location.pathname.startsWith('/op') ? 'operator' : 'staff';
+let access: string | null = null;
+let accessExp = 0;
 const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
 
 export function setRealm(r: Realm) { realm = r; }
-export function getTokens(r: Realm = realm): Stored | null {
-  try { return JSON.parse(localStorage.getItem(KEY(r)) ?? 'null'); } catch { return null; }
+export function getRealm(): Realm { return realm; }
+export function hasSession(r: Realm = realm): boolean { try { return localStorage.getItem(MARK(r)) === '1'; } catch { return false; } }
+export function setSession(t: { access_token: string; expires_in: number } | null, r: Realm = realm) {
+  const was = hasSession(r);
+  try { localStorage.removeItem(`dharti.auth.${r}`); } catch { /* legacy token storage from older builds */ }
+  if (t) {
+    access = t.access_token;
+    accessExp = Date.now() + t.expires_in * 1000;
+    try { localStorage.setItem(MARK(r), '1'); } catch { /* private mode */ }
+  } else {
+    access = null;
+    accessExp = 0;
+    try { localStorage.removeItem(MARK(r)); } catch { /* private mode */ }
+  }
+  if (was !== !!t) emit();
 }
-export function setTokens(t: Stored | null, r: Realm = realm) {
-  if (t) localStorage.setItem(KEY(r), JSON.stringify(t));
-  else localStorage.removeItem(KEY(r));
-  listeners.forEach((l) => l());
-}
-export function onTokensChange(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
+export function onSessionChange(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
 export const API_ORIGIN: string = import.meta.env.VITE_API_ORIGIN ?? '';
+const CRED: RequestCredentials = API_ORIGIN ? 'include' : 'same-origin';
+const authHeaders = () => ({ 'Content-Type': 'application/json', 'X-Auth-Mode': 'cookie', 'X-Auth-Realm': realm });
 
-let refreshing: Promise<boolean> | null = null;
-export function refreshTokens(): Promise<boolean> {
-  const cur = getTokens();
-  if (!cur) return Promise.resolve(false);
-  refreshing ??= fetch(`${API_ORIGIN}/api/v1/auth/refresh`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh_token: cur.refresh }),
-  })
+// 'ok' = new access token, 'gone' = server says the session is over, 'offline' = could not reach the server (keep the session)
+let refreshing: Promise<'ok' | 'gone' | 'offline'> | null = null;
+export function refreshSession(): Promise<'ok' | 'gone' | 'offline'> {
+  refreshing ??= fetch(`${API_ORIGIN}/api/v1/auth/refresh`, { method: 'POST', headers: authHeaders(), credentials: CRED, body: '{}' })
     .then(async (r) => {
-      if (!r.ok) { setTokens(null); return false; }
-      const t = (await r.json()) as S<'TokenOut'>;
-      setTokens({ access: t.access_token, refresh: t.refresh_token });
-      return true;
+      if (r.status === 401 || r.status === 403) { setSession(null); return 'gone' as const; }
+      if (!r.ok) return 'offline' as const;
+      setSession((await r.json()) as S<'TokenOut'>);
+      return 'ok' as const;
     })
-    .catch(() => false)
+    .catch(() => 'offline' as const)
     .finally(() => { refreshing = null; });
   return refreshing;
+}
+
+/** Access token valid for at least 10 more seconds, refreshing through the cookie when needed. */
+export async function ensureAccess(): Promise<string | null> {
+  if (access && Date.now() < accessExp - 10_000) return access;
+  if (!hasSession()) return null;
+  await refreshSession();
+  return access;
+}
+
+export async function startLogin(path: '/api/v1/auth/login' | '/api/v1/auth/operator-login' | '/api/v1/auth/change-password', body: object, bearer = false): Promise<S<'TokenOut'>> {
+  const headers: Record<string, string> = authHeaders();
+  if (bearer) { const a = await ensureAccess(); if (a) headers.Authorization = `Bearer ${a}`; }
+  let res: Response;
+  try { res = await fetch(`${API_ORIGIN}${path}`, { method: 'POST', headers, credentials: CRED, body: JSON.stringify(body) }); }
+  catch (e) { throw new ApiError(0, 'NETWORK', (e as Error).message, null); }
+  const out = await parse<S<'TokenOut'>>(res);
+  setSession(out);
+  return out;
+}
+
+export async function endSession(): Promise<void> {
+  const a = access;
+  setSession(null);
+  try {
+    await fetch(`${API_ORIGIN}/api/v1/auth/logout`, { method: 'POST', credentials: CRED, headers: { ...authHeaders(), ...(a ? { Authorization: `Bearer ${a}` } : {}) }, body: '{}' });
+  } catch { /* offline sign-out still clears this device */ }
 }
 
 export function newKey(): string {
@@ -107,10 +143,10 @@ function buildUrl(template: string, path?: object, query?: object): string {
 
 async function raw(method: Method, template: string, o: CallOpts<never, never> & { path?: object; query?: object; body?: unknown }, retried = false): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const tok = getTokens();
-  if (tok) headers.Authorization = `Bearer ${tok.access}`;
+  const tok = template.includes('/auth/') || template.includes('/p/') ? null : await ensureAccess();
+  if (tok) headers.Authorization = `Bearer ${tok}`;
   if (o.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (method !== 'get' && method !== 'delete') headers['Idempotency-Key'] = o.idempotencyKey ?? newKey();
+  if (method !== 'get' && method !== 'delete' && !template.includes('/auth/')) headers['Idempotency-Key'] = o.idempotencyKey ?? newKey();
   let res: Response;
   try {
     res = await fetch(buildUrl(template, o.path, o.query), {
@@ -118,12 +154,13 @@ async function raw(method: Method, template: string, o: CallOpts<never, never> &
       headers,
       body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
       signal: o.signal,
+      credentials: CRED,
     });
   } catch (e) {
     throw new ApiError(0, 'NETWORK', (e as Error).message, null);
   }
   if (res.status === 401 && tok && !retried && !template.includes('/auth/')) {
-    if (await refreshTokens()) return raw(method, template, { ...o, idempotencyKey: headers['Idempotency-Key'] }, true);
+    if ((await refreshSession()) === 'ok') return raw(method, template, { ...o, idempotencyKey: headers['Idempotency-Key'] }, true);
   }
   return res;
 }

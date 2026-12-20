@@ -11,13 +11,12 @@ export function ToolsSubTabs() {
     `px-3 py-2 text-[13px] font-medium whitespace-nowrap border-b-2 ${isActive ? 'border-[#17452C] text-[#17452C]' : 'border-transparent text-[#6B7280] hover:text-[#111827]'}`;
   return (
     <nav className="flex gap-1 border-b border-[#E5E7EB] mb-4 overflow-x-auto">
-      <NavLink to="/tools" end className={cls}>{t('tools.tabInventory')}</NavLink>
-      <NavLink to="/tools/custody" className={cls}>{t('tools.tabCustody')}</NavLink>
+      <NavLink to="/collections/tools" end className={cls}>{t('tools.tabInventory')}</NavLink>
+      <NavLink to="/collections/tools/custody" className={cls}>{t('tools.tabCustody')}</NavLink>
     </nav>
   );
 }
 
-/** Query-state wrapper that shows a tidy EmptyState instead of a bare table when there are no rows. */
 export function ListOrEmpty<T>({ q, rows, cols, rowKey, onRow, icon, title, hint, action }: {
   q: { isLoading: boolean; error: unknown; refetch: () => unknown; hasNextPage?: boolean; isFetchingNextPage?: boolean; fetchNextPage?: () => unknown };
   rows: T[]; cols: Col<T>[]; rowKey: (r: T) => string; onRow?: (r: T) => void;

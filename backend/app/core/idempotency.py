@@ -24,8 +24,8 @@ class IdempotencyMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] not in WRITE:
-            return await self.app(scope, receive, send)
+        if scope["type"] != "http" or scope["method"] not in WRITE or scope["path"].startswith(("/api/v1/auth/", "/auth/")):
+            return await self.app(scope, receive, send)  # auth bodies carry tokens: never persist or replay them
         key = dict(scope["headers"]).get(b"idempotency-key")
         if not key:
             return await self.app(scope, receive, send)

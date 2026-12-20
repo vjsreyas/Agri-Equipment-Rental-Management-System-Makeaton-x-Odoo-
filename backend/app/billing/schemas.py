@@ -281,23 +281,25 @@ class SubsidyPatch(Schema):
 
 
 class ExpenseIn(Schema):
-    model_config = ex({"resource_id": ID_TRACTOR, "category": "tyre", "amount_paise": 1200000, "spent_on": "2026-12-10", "note": None})
+    model_config = ex({"resource_id": ID_TRACTOR, "category": "tyre", "amount_paise": 1200000, "spent_on": "2026-12-10", "note": None, "litres": None})
     resource_id: UUID | None = O("Machine (null = overhead).")
-    category: str = F("Category.")
+    category: str = F("Category. Use 'diesel' for a diesel fill (seasonal, per machine).")
     amount_paise: int = F("Amount.", gt=0)
     spent_on: Date = F("Date.")
     note: str | None = O("Note.")
+    litres: Decimal | None = O("Litres filled (diesel only).", gt=0)
 
 
 class ExpenseOut(Schema):
     model_config = ex({"id": ID_GENERIC, "resource": TRACTOR, "category": "tyre", "amount_paise": 1200000, "spent_on": "2026-12-10",
-                       "note": None, "approved": True})
+                       "note": None, "litres": None, "approved": True})
     id: UUID = F("Expense id.")
     resource: ResourceRef | None = O("Machine.")
     category: str = F("Category.")
     amount_paise: int = F("Amount.")
     spent_on: Date = F("Date.")
     note: str | None = O("Note.")
+    litres: Decimal | None = O("Litres filled (diesel only).")
     approved: bool = F("Owner-approved (counted in running cost).")
 
 

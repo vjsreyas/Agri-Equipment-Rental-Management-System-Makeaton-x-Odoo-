@@ -4,6 +4,9 @@ import subprocess
 for k in ("DATABASE_URL", "MIGRATION_DATABASE_URL"):
     os.environ[k] = os.environ[k].rsplit("/", 1)[0] + "/dharti_test"
 os.environ["DB_NULLPOOL"] = "true"
+os.environ.setdefault("STRICT_REQUIRED_FIELDS", "true")
+os.environ["ENABLE_DOCS"] = "true"
+os.environ.setdefault("AUTO_INVOICE", "false")
 
 import pytest  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402

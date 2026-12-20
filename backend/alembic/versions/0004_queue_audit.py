@@ -10,8 +10,6 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Both writes used the same transaction timestamp. Preserve the original
-    # audit event ID when enriching it, and the public override ID in its data.
     op.execute("ALTER TABLE audit_event DISABLE TRIGGER audit_event_insert_only")
     op.execute("""
         WITH overrides AS (

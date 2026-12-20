@@ -22,8 +22,9 @@ export function SlotPicker({ request, onDone }: { request: S<'RequestOut'>; onDo
   const [picked, setPicked] = useState(0);
   const [conflict, setConflict] = useState(false);
   const [attemptKey, setAttemptKey] = useState(newKey);
+  const [all, setAll] = useState(false);
 
-  const canBook = request.state === 'ready' || request.state === 'needs_review';
+  const canBook = request.state === 'ready' || request.state === 'needs_review' || request.state === 'clarification_requested';
 
   const load = () =>
     find.mutate(
@@ -84,7 +85,7 @@ export function SlotPicker({ request, onDone }: { request: S<'RequestOut'>; onDo
         {find.isPending && <div className="text-[12.5px] text-[#718077]">{t('common.loading')}</div>}
         {!find.isPending && canBook && options.length === 0 && find.isSuccess && <div className="text-[12.5px] text-[#718077]">{t('slots.none')}</div>}
         <div className="space-y-2.5">
-          {options.map((sl, i) => {
+          {options.slice(0, all ? undefined : 3).map((sl, i) => {
             const on = picked === i;
             const byKind = (k: string) => sl.resources.filter((r) => r.kind === k);
             const kinds = [...new Set(sl.resources.map((r) => r.kind))];
@@ -126,6 +127,7 @@ export function SlotPicker({ request, onDone }: { request: S<'RequestOut'>; onDo
             );
           })}
         </div>
+        {options.length > 3 && !all && <Button size="sm" className="w-full" onClick={() => setAll(true)}>{t('common.more')} ({options.length - 3})</Button>}
         {quote && (
           <dl className="grid grid-cols-2 gap-2 text-[11.5px] text-[#4E5D55] border-t border-[#EEF2ED] pt-2">
             <dt>{t('slots.rate')}</dt>
