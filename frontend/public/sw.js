@@ -1,6 +1,5 @@
-// App-shell cache for /op. API calls are never cached here (the app keeps its own IndexedDB cache and queue).
-const C = 'dharti-shell-v1';
-self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => c.add('/'))); });
+const C = 'dharti-shell-v2';
+self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']))); });
 self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);

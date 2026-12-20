@@ -1,1 +1,17 @@
-{"name":"Dharti Operator","short_name":"Dharti","start_url":"/op","scope":"/op","display":"standalone","background_color":"#F5F7F4","theme_color":"#163F2E","icons":[]}
+{
+  "id": "/",
+  "name": "Dharti Agri Rentals",
+  "short_name": "Dharti",
+  "description": "Agri equipment rental management",
+  "start_url": "/op",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5F7F4",
+  "theme_color": "#163F2E",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
