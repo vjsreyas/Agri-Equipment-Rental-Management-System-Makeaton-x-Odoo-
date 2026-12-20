@@ -15,7 +15,6 @@ import { FarmersScreen } from './screens/staff/FarmersScreen';
 import { JobsScreen } from './screens/staff/JobsScreen';
 import { ToolsScreen } from './screens/staff/ToolsScreen';
 import { ToolsCustodyScreen } from './screens/staff/ToolsCustodyScreen';
-import { KnowMoreScreen } from './screens/staff/KnowMoreScreen';
 import { FleetScreen } from './screens/staff/FleetScreen';
 import { KhataScreen } from './screens/staff/KhataScreen';
 import { AnalyticsScreen } from './screens/staff/AnalyticsScreen';
@@ -72,7 +71,6 @@ export function App() {
                   <Route path="jobs" element={<RequireAuth login="/login" perm="jobs.read"><JobsScreen /></RequireAuth>} />
                     <Route path="tools" element={<RequireAuth login="/login" perm="tools.manage"><ToolsScreen /></RequireAuth>} />
                   <Route path="tools/custody" element={<RequireAuth login="/login" perm="tools.manage"><ToolsCustodyScreen /></RequireAuth>} />
-                  <Route path="know-more" element={<KnowMoreScreen />} />
                   <Route path="fleet" element={<RequireAuth login="/login" perm="fleet.read"><FleetScreen /></RequireAuth>} />
                     <Route path="khata" element={<RequireAuth login="/login" perm="khata.read"><KhataScreen /></RequireAuth>} />
                     <Route path="analytics" element={<RequireAuth login="/login" perm="analytics.read"><AnalyticsScreen /></RequireAuth>} />

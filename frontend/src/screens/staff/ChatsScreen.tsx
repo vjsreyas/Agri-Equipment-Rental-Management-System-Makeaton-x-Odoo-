@@ -28,6 +28,9 @@ export function ChatsScreen() {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [thread.data?.items.length, phone]);
   const sel = threads.data?.items.find((x) => x.phone === phone);
+  const items = thread.data?.items ?? [];
+  const hasVoice = items.some((m) => m.kind === 'whatsapp_voice');
+  const reqRefs = [...new Set(items.map((m) => m.request_ref).filter((x): x is string => !!x))];
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[calc(100vh-112px)]">
@@ -65,11 +68,14 @@ export function ChatsScreen() {
                 <div className="text-[14.5px] font-semibold text-[#141E19] truncate">{sel?.farmer_name ?? phone}</div>
                 <div className="text-[12px] text-[#718077]">{phone}{sel ? ` · ${t('chats.messages', { n: sel.message_count })}` : ''}</div>
               </div>
-              <button type="button" onClick={() => setShowText((v) => !v)} aria-pressed={showText}
+              {hasVoice && <button type="button" onClick={() => setShowText((v) => !v)} aria-pressed={showText}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-medium transition-colors ${showText ? 'bg-[#163F2E] text-white border-[#163F2E]' : 'bg-white text-[#163F2E] border-[#CBD4CA]'}`}>
                 <FileText className="w-3.5 h-3.5" />{t('chats.transcripts')}
-              </button>
+              </button>}
             </header>
+            {sel?.farmer_id ? <ChatSummary farmerId={sel.farmer_id} reqRefs={reqRefs} lastAt={sel.last_at} /> : sel && (
+              <div className="px-4 py-2 border-b border-[#E2E7E1] bg-[#FAFBF9] text-[12px] text-[#718077]">{t('chats.sum.unregistered')}</div>
+            )}
             <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-2 bg-[#EFEAE2]">
               <QueryState q={thread}>
                 {(thread.data?.items ?? []).map((m) => {
@@ -110,6 +116,30 @@ export function ChatsScreen() {
           </>
         )}
       </section>
+    </div>
+  );
+}
+
+const UPCOMING = new Set(['waitlisted', 'confirmed', 'dispatched', 'in_progress', 'rescheduled']);
+
+function ChatSummary({ farmerId, reqRefs, lastAt }: { farmerId: string; reqRefs: string[]; lastAt?: string | null }) {
+  const { t, e } = useI18n();
+  const fmt = useFmt();
+  const f = useApi('/api/v1/farmers/{farmer_id}', { path: { farmer_id: farmerId } }, { refetchInterval: 30_000 });
+  if (!f.data) return null;
+  const d = f.data;
+  const now = Date.now();
+  const upcoming = d.recent_bookings.filter((b) => UPCOMING.has(b.state) || (b.job_start && new Date(b.job_start).getTime() > now)).slice(0, 3);
+  const Item = ({ label, children }: { label: string; children: React.ReactNode }) => (
+    <div className="min-w-0"><div className="text-[10.5px] uppercase tracking-wide text-[#718077]">{label}</div><div className="text-[12.5px] text-[#141E19] truncate">{children}</div></div>
+  );
+  return (
+    <div className="px-4 py-2.5 border-b border-[#E2E7E1] bg-[#FAFBF9] grid grid-cols-2 md:grid-cols-5 gap-3">
+      <Item label={t('chats.sum.village')}>{d.village?.name ?? '-'}</Item>
+      <Item label={t('farmers.balance')}><b className={`tabular-nums ${d.balance_paise > 0 ? 'text-[#B45309]' : ''}`}>{fmt.money(d.balance_paise)}</b></Item>
+      <Item label={t('chats.sum.tools')}>{d.deposit_held_paise > 0 ? `${t('chats.sum.toolsOut')} · ${fmt.money(d.deposit_held_paise)}` : t('chats.sum.none')}</Item>
+      <Item label={t('chats.sum.bookings')}>{upcoming.length ? upcoming.map((b) => `${b.ref} ${e('service_code', b.service_code)}${b.job_start ? ` ${fmt.dateTime(b.job_start)}` : ''}`).join(', ') : t('chats.sum.none')}</Item>
+      <Item label={t('chats.sum.requests')}>{reqRefs.length ? reqRefs.slice(-3).join(', ') : t('chats.sum.none')}{lastAt ? ` · ${t('chats.sum.last')} ${fmt.time(lastAt)}` : ''}</Item>
     </div>
   );
 }

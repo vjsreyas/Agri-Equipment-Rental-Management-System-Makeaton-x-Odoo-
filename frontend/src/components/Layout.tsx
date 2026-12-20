@@ -2,14 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import { CommandPalette } from './CommandPalette';
 import {
-  Activity, BarChart3, BookOpen, CalendarRange, ChevronDown, ClipboardCheck, CloudRain, Hammer, Home, Inbox,
+  Activity, BarChart3, BookOpen, CalendarRange, ChevronDown, ClipboardCheck, Hammer, Home, Inbox,
   ListOrdered, LogOut, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, Settings, Tractor, Users, X,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
 import type { DictKey } from '../i18n/dict';
-import { useApi } from '../api/hooks';
-import { useSurge } from '../api/shared';
 import { useLiveUpdates } from '../api/sse';
 import { useFmt, localDate } from '../lib/format';
 import type { S } from '../api/client';
@@ -33,7 +31,6 @@ export const NAV: NavDef[] = [
 const FOOT: NavDef[] = [
   { to: '/settings', label: 'nav.settings', icon: Settings, perm: 'settings.write', ready: true, group: 'admin' },
   { to: '/system', label: 'nav.system', icon: Activity, perm: 'settings.write', ready: true, group: 'admin' },
-  { to: '/know-more', label: 'nav.know', icon: BookOpen, ready: true, group: 'admin' },
 ];
 const GROUPS: { key: NavDef['group']; label: DictKey }[] = [
   { key: 'ops', label: 'nav.group.ops' }, { key: 'fleet', label: 'nav.group.fleet' }, { key: 'money', label: 'nav.group.money' },
@@ -41,7 +38,7 @@ const GROUPS: { key: NavDef['group']; label: DictKey }[] = [
 
 export function Layout({ children }: { children: ReactNode }) {
   const { me, can, logout } = useAuth();
-  const { t, e, lang, toggle } = useI18n();
+  const { t, lang, toggle } = useI18n();
   const fmt = useFmt();
   const nav = useNavigate();
   const loc = useLocation();
@@ -50,15 +47,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [cmd, setCmd] = useState(false);
   const live = useLiveUpdates(['inbox', 'board', 'queue', 'jobs', 'tools', 'fleet']);
-  const { surge, set, pending } = useSurge();
-  const ops = useApi('/api/v1/operators', {}, { enabled: can('board.read') });
-  const tractors = useApi('/api/v1/resources', { query: { kind: 'tractor' } }, { enabled: can('board.read') });
   const menuRef = useRef<HTMLDivElement>(null);
 
   const visible = (n: NavDef) => n.ready && can(n.perm) && (!n.roles || (me && n.roles.includes(me.role)));
   const all = [...NAV, ...FOOT].filter(visible);
-  const opItems = ops.data?.items ?? [];
-  const trItems = tractors.data?.items ?? [];
   const current = all.find((n) => (n.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(n.to)));
 
   useEffect(() => { localStorage.setItem('dharti.sidebar', collapsed ? '1' : '0'); }, [collapsed]);
@@ -165,35 +157,6 @@ export function Layout({ children }: { children: ReactNode }) {
             </span>
           </div>
           <div className="flex items-center gap-2.5 shrink-0 text-[12.5px]">
-            {can('board.read') && (
-              <div className="hidden xl:flex items-center gap-3 text-[#111827] bg-[#F9FAFB] border border-[#E5E7EB] rounded-full px-3.5 py-1.5">
-                {ops.data && (
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <Users className="w-3.5 h-3.5 text-[#6B7280]" />
-                    <span className="font-medium">{opItems.filter((o) => o.status === 'active' && !o.on_leave_now).length}/{opItems.length} {e('resource_kind', 'operator')}</span>
-                  </span>
-                )}
-                {tractors.data && (
-                  <>
-                    <span className="text-[#D1D5DB]">|</span>
-                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                      <Tractor className="w-3.5 h-3.5 text-[#6B7280]" />
-                      <span className="font-medium">{trItems.filter((r) => r.status === 'active').length}/{trItems.length} {e('resource_kind', 'tractor')}</span>
-                    </span>
-                  </>
-                )}
-                {surge && (
-                  <>
-                    <span className="text-[#D1D5DB]">|</span>
-                    <button type="button" disabled={!can('surge.toggle') || pending} onClick={() => set(!surge.enabled)}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap hover:text-[#17452C] disabled:cursor-default" title={t('surge.toggle')}>
-                      <CloudRain className={`w-3.5 h-3.5 ${surge.enabled ? 'text-[#2563EB]' : 'text-[#6B7280]'}`} />
-                      <span className="font-medium">{t('surge.label')}: {surge.enabled ? t('surge.on') : t('surge.off')}{surge.enabled && surge.trigger_note ? ` (${surge.trigger_note})` : ''}</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
             <button type="button" onClick={toggle} className="px-2.5 py-1 rounded-full border border-[#E5E7EB] text-[12px] font-medium text-[#17452C] hover:bg-[#F3F4F6]" lang={lang === 'en' ? 'hi' : 'en'}>{t('lang.toggle')}</button>
             <div className="relative" ref={menuRef}>
               <button type="button" onClick={() => setMenuOpen((v) => !v)} className="inline-flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-[#F9FAFB] border border-[#E5E7EB] hover:bg-[#F3F4F6]">

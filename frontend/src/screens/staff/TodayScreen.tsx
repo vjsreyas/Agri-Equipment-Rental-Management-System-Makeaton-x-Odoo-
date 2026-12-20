@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { AlertTriangle, ClipboardCheck, FileText, Inbox, PhoneCall, Tractor, Wrench } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, FileText, PhoneCall, Wrench } from 'lucide-react';
 import { useApi, useApiMutation } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
 import { useI18n } from '../../i18n';
@@ -12,10 +12,7 @@ import type { S } from '../../api/client';
 
 type CounterKey = keyof S<'TodayCounters'>;
 const COUNTERS: { key: CounterKey; icon: React.ComponentType<{ className?: string }>; to?: string; danger?: boolean }[] = [
-  { key: 'unhandled_events', icon: Inbox, to: '/inbox' },
   { key: 'drafts_to_review', icon: FileText, to: '/inbox' },
-  { key: 'callbacks_open', icon: PhoneCall, to: '/inbox?tab=callbacks' },
-  { key: 'jobs_today', icon: Tractor, to: '/board' },
   { key: 'bookings_needing_attention', icon: ClipboardCheck, to: '/board' },
   { key: 'tools_overdue', icon: Wrench },
   { key: 'machines_down', icon: AlertTriangle, danger: true },
