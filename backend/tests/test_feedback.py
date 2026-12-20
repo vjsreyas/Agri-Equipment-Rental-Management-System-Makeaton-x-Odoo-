@@ -1,9 +1,7 @@
-from datetime import timedelta
 
 from sqlalchemy import text
 
 from app.ai.fake import FakeWhatsApp
-from app.core.timeutil import utcnow
 from tests import factories as fx
 from tests import ops
 from tests.test_intake import _env, drain  # noqa: F401  (autouse fixture)

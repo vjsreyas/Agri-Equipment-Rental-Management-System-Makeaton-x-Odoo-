@@ -3,7 +3,7 @@ import re
 import uuid
 from datetime import timedelta
 
-from app.ai.base import Catalogue, FEEDBACK_TAGS
+from app.ai.base import Catalogue
 
 DEFAULT_TRANSCRIPT = "Rampur se bol raha hoon, 12 bigha soybean, kal seed drill chahiye."
 
@@ -99,35 +99,6 @@ def keyword_feedback(text: str, rating: int | None = None) -> dict:
 class FakeFeedbackAnalyzer:
     async def analyze_raw(self, text: str) -> str:
         return json.dumps(keyword_feedback(text))
-
-
-class FakeWhatsApp:
-    sent: list[tuple[str, str]] = []
-    media: dict[str, tuple[bytes, str]] = {}
-    fail_next: int = 0
-
-    async def send_text(self, to_phone: str, body: str) -> str:
-        cls = type(self)
-        if cls.fail_next > 0:
-            cls.fail_next -= 1
-            raise RuntimeError("fake whatsapp: simulated send failure")
-        cls.sent.append((to_phone, body))
-        return f"fake.{uuid.uuid4().hex[:12]}"
-
-    async def download_media(self, media_id: str) -> tuple[bytes, str]:
-        return type(self).media.get(media_id, (DEFAULT_TRANSCRIPT.encode(), "audio/ogg"))
-
-    @classmethod
-    def reset(cls):
-        cls.sent, cls.media, cls.fail_next = [], {}, 0
-class FakeFeedbackAnalyzer:
-    async def analyze_raw(self, text: str) -> str:
-        low = f" {text.lower()} "
-        p, n = sum(w in low for w in FB_POS), sum(w in low for w in FB_NEG)
-        tags = [k for k, ws in FB_TAGS.items() if any(w in low for w in ws)]
-        tags = [t for t in tags if t in FEEDBACK_TAGS] or ["other"]
-        summary = " ".join(text.split())[:140]
-        return json.dumps({"sentiment": "positive" if p > n else "negative" if n > p else "neutral", "tags": tags, "summary": summary})
 
 
 class FakeWhatsApp:

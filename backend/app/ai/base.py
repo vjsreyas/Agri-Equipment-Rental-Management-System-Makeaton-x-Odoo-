@@ -98,33 +98,3 @@ class WhatsApp(Protocol):
 
     async def download_media(self, media_id: str) -> tuple[bytes, str]:
         ...
-
-
-FEEDBACK_TAGS = ("price", "quality", "delay", "operator", "availability", "payment", "communication", "other")
-
-
-class FeedbackAnalysis(BaseModel):
-    'Strict schema for the feedback analysis. Unknown keys and unknown tags are rejected.'
-    model_config = {"extra": "forbid"}
-    sentiment: str = Field(pattern=r"^(positive|neutral|negative)$")
-    tags: list[str] = []
-    summary: str = Field("", max_length=300)
-
-    @field_validator("tags")
-    @classmethod
-    def _tags(cls, v):
-        bad = [t for t in v if t not in FEEDBACK_TAGS]
-        if bad:
-            raise ValueError(f"unknown tags {bad}")
-        return list(dict.fromkeys(v))
-
-
-def parse_feedback(raw: str) -> FeedbackAnalysis | None:
-    import json
-    text = raw.strip()
-    if text.startswith("```"):
-        text = text.strip("`").removeprefix("json").strip()
-    try:
-        return FeedbackAnalysis.model_validate(json.loads(text))
-    except (ValueError, ValidationError):
-        return None

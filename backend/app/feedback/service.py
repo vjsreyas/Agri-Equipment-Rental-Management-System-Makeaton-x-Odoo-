@@ -9,7 +9,6 @@ from sqlalchemy import func, or_, select
 from app import ai
 from app.ai.base import FEEDBACK_TAGS, FeedbackAnalysis, parse_feedback
 from app.audit.service import emit
-from app.core.config import settings
 from app.core.enums import ErrorCode, SseChannel as CH, TemplateKey
 from app.core.errors import AppError, not_found
 from app.core.jobqueue import enqueue
