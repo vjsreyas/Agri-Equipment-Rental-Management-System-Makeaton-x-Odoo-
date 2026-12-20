@@ -15,10 +15,11 @@ from app.core.db import get_db
 from app.core.enums import AnalyticsRange, ErrorCode, ExportView, Role, ServiceCode, SseChannel, TemplateKey
 from app.core.errors import AppError, not_found
 from app.core.links import public_url, verify
-from app.core.security import STAFF, current_user, require, stream_user
+from app.core.security import STAFF, require, stream_user
 from app.core.sse import stream
 from app.core.timeutil import utcnow
 from app.notify.service import queue_message
+from app.scheduling.schemas import PublicBookingOut
 
 router = APIRouter(tags=["analytics"])
 public_router = APIRouter(tags=["public"])
@@ -96,6 +97,31 @@ async def snapshot(token: str, db: AsyncSession = Depends(get_db)):
     out[d["v"]] = await {"today": lambda: service.today_view(db), "fleet": lambda: service.fleet(db, r),
                          "collections": lambda: service.collections(db, r), "season": lambda: service.season(db, r)}[d["v"]]()
     return out
+
+
+@public_router.get("/p/booking/{token}", response_model=PublicBookingOut, summary="Public booking details (signed link, no login)")
+async def public_booking(token: str, db: AsyncSession = Depends(get_db)):
+    from app.farmers.models import Village
+    from app.scheduling.models import Booking, Service
+    payload = verify(token)
+    if payload.get("k") != "booking" or not isinstance(payload.get("b"), str):
+        raise not_found("Booking")
+    try:
+        booking_id = uuid.UUID(payload["b"])
+    except ValueError as exc:
+        raise not_found("Booking") from exc
+    booking = await db.get(Booking, booking_id)
+    if not booking:
+        raise not_found("Booking")
+    svc = await db.get(Service, booking.service_id)
+    village = await db.get(Village, booking.village_id) if booking.village_id else None
+    return {
+        "ref": booking.ref, "state": booking.state, "service_code": svc.code,
+        "village": {"id": village.id, "name": village.name, "name_hi": village.name_hi} if village else None,
+        "job_start": booking.job_window.lower if booking.job_window else None,
+        "job_end": booking.job_window.upper if booking.job_window else None,
+        "estimated_paise": (booking.quote_snapshot or {}).get("estimated_paise"),
+    }
 
 
 @public_router.get("/p/bill/{token}", response_model=PublicBillOut, summary="Public Hindi bill (signed link, no login)")

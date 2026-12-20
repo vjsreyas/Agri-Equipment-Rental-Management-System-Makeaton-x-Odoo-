@@ -7,7 +7,7 @@ type Channel = S<'SseEvent'>['channel'];
 
 const P = '/api/v1';
 const INVALIDATES: Record<string, string[]> = {
-  inbox: [`${P}/inbox`, `${P}/requests`, `${P}/callbacks`, `${P}/today`],
+  inbox: [`${P}/inbox`, `${P}/requests`, `${P}/callbacks`, `${P}/today`, `${P}/chats`],
   board: [`${P}/board`, `${P}/bookings`, `${P}/operators`, `${P}/today`, `${P}/settings`],
   queue: [`${P}/queue`, `${P}/bookings`, `${P}/settings`],
   jobs: [`${P}/jobs`, `${P}/op/jobs`, `${P}/today`, `${P}/khata`, `${P}/invoices`, `${P}/payments`, `${P}/ledger`, `${P}/disputes`],

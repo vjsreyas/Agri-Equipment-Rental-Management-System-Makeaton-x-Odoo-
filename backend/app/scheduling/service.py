@@ -452,6 +452,8 @@ async def _notify_slot(db, booking, service, pl: Plan, tpl: TemplateKey) -> None
     params = {"ref": ref, "service": SERVICE_HI[service.code], "date": fmt_ist(pl.start, "%d/%m/%Y"),
               "time_window": f"{fmt_ist(pl.start, '%H:%M')}–{fmt_ist(pl.end, '%H:%M')}", "operator": op.name if op else "-",
               "amount": inr(booking.quote_snapshot.get("estimated_paise", 0))}
+    if tpl == TemplateKey.confirmed:
+        params["link"] = public_url("booking", {"k": "booking", "b": str(booking.id)})
     await queue_message(db, farmer.phone, tpl, params, farmer.id,
                         dedupe_key=f"{tpl.value}:{booking.id}:{pl.start.isoformat()}")
 

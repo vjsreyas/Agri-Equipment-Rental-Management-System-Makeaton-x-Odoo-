@@ -29,6 +29,7 @@ const FeedbackScreen = lz(() => import('./screens/staff/FeedbackScreen'), 'Feedb
 const SettingsScreen = lz(() => import('./screens/staff/SettingsScreen'), 'SettingsScreen');
 const SystemScreen = lz(() => import('./screens/staff/SystemScreen'), 'SystemScreen');
 const BillPage = lz(() => import('./screens/public/BillPage'), 'BillPage');
+const BookingPage = lz(() => import('./screens/public/BookingPage'), 'BookingPage');
 const OpApp = lz(() => import('./screens/op/OpApp'), 'OpApp');
 const QueuePage = lz(() => import('./screens/public/QueuePage'), 'QueuePage');
 const SnapshotPage = lz(() => import('./screens/public/SnapshotPage'), 'SnapshotPage');
@@ -65,6 +66,7 @@ export function App() {
               <Suspense fallback={null}>
               <Routes>
                 <Route path="/p/bill/:token" element={<I18nProvider surface="farmer"><BillPage /></I18nProvider>} />
+                <Route path="/p/booking/:token" element={<I18nProvider surface="farmer"><BookingPage /></I18nProvider>} />
                 <Route path="/op/*" element={<I18nProvider surface="operator"><OpApp /></I18nProvider>} />
                 <Route path="/p/queue/:token" element={<I18nProvider surface="farmer"><QueuePage /></I18nProvider>} />
                 <Route path="/p/snapshot/:token" element={<I18nProvider surface="staff"><SnapshotPage /></I18nProvider>} />

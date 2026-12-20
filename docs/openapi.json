@@ -2942,9 +2942,28 @@
             "schema": {
               "type": "integer",
               "maximum": 500,
+              "minimum": 1,
               "default": 300,
               "title": "Limit"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Use next_cursor to load older messages.",
+              "title": "Cursor"
+            },
+            "description": "Use next_cursor to load older messages."
           }
         ],
         "responses": {
@@ -12350,6 +12369,88 @@
         }
       }
     },
+    "/api/v1/p/booking/{token}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public booking details (signed link, no login)",
+        "operationId": "public_booking_api_v1_p_booking__token__get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBookingOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/p/bill/{token}": {
       "get": {
         "tags": [
@@ -15520,6 +15621,19 @@
             ],
             "title": "Request Ref",
             "description": "Request created from this message."
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "ID of the request created from this message."
           },
           "state": {
             "type": "string",
@@ -24535,6 +24649,94 @@
             "upi_id": "dhartiagri@upi",
             "upi_qr_payload": "upi://pay?pa=dhartiagri@upi&am=9700",
             "village": "Rampur"
+          }
+        ]
+      },
+      "PublicBookingOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref",
+            "description": "Booking reference."
+          },
+          "state": {
+            "$ref": "#/components/schemas/BookingState",
+            "description": "Current booking status."
+          },
+          "service_code": {
+            "$ref": "#/components/schemas/ServiceCode",
+            "description": "Booked service."
+          },
+          "village": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VillageRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Village of the job site."
+          },
+          "job_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Start",
+            "description": "Scheduled start."
+          },
+          "job_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job End",
+            "description": "Estimated finish."
+          },
+          "estimated_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Paise",
+            "description": "Price estimate in paise when the booking was made."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "state",
+          "service_code"
+        ],
+        "title": "PublicBookingOut",
+        "examples": [
+          {
+            "estimated_paise": 675000,
+            "job_end": "2026-12-20T02:30:00Z",
+            "job_start": "2026-12-19T03:30:00Z",
+            "ref": "BK-5001",
+            "service_code": "seed_drill",
+            "state": "confirmed",
+            "village": {
+              "id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e01",
+              "name": "Rampur",
+              "name_hi": "रामपुर"
+            }
           }
         ]
       },

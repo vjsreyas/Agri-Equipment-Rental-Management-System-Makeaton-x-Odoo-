@@ -1806,6 +1806,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/p/booking/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public booking details (signed link, no login) */
+        get: operations["public_booking_api_v1_p_booking__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/p/bill/{token}": {
         parameters: {
             query?: never;
@@ -3231,6 +3248,11 @@ export interface components {
              * @description Request created from this message.
              */
             request_ref?: string | null;
+            /**
+             * Request Id
+             * @description ID of the request created from this message.
+             */
+            request_id?: string | null;
             /**
              * State
              * @description Inbound processing status or outbox delivery state.
@@ -8984,6 +9006,50 @@ export interface components {
              * @description Generated at.
              */
             generated_at: string;
+        };
+        /**
+         * PublicBookingOut
+         * @example {
+         *       "estimated_paise": 675000,
+         *       "job_end": "2026-12-20T02:30:00Z",
+         *       "job_start": "2026-12-19T03:30:00Z",
+         *       "ref": "BK-5001",
+         *       "service_code": "seed_drill",
+         *       "state": "confirmed",
+         *       "village": {
+         *         "id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e01",
+         *         "name": "Rampur",
+         *         "name_hi": "रामपुर"
+         *       }
+         *     }
+         */
+        PublicBookingOut: {
+            /**
+             * Ref
+             * @description Booking reference.
+             */
+            ref: string;
+            /** @description Current booking status. */
+            state: components["schemas"]["BookingState"];
+            /** @description Booked service. */
+            service_code: components["schemas"]["ServiceCode"];
+            /** @description Village of the job site. */
+            village?: components["schemas"]["VillageRef"] | null;
+            /**
+             * Job Start
+             * @description Scheduled start.
+             */
+            job_start?: string | null;
+            /**
+             * Job End
+             * @description Estimated finish.
+             */
+            job_end?: string | null;
+            /**
+             * Estimated Paise
+             * @description Price estimate in paise when the booking was made.
+             */
+            estimated_paise?: number | null;
         };
         /**
          * PublicInvoiceCard
@@ -15466,6 +15532,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Use next_cursor to load older messages. */
+                cursor?: string | null;
             };
             header?: never;
             path: {
@@ -21738,6 +21806,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SnapshotOut"];
+                };
+            };
+            /** @description Missing/invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Role not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict (SLOT_CONFLICT, INVALID_TRANSITION, ...) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    public_booking_api_v1_p_booking__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBookingOut"];
                 };
             };
             /** @description Missing/invalid token */

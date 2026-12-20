@@ -36,9 +36,9 @@ cd frontend && npm start   # http://localhost:5173
 **Say:** "Requests come by calls, missed calls and voice notes, and they get forgotten. Here, none are lost."
 
 1. **Voice note.** From Phone B, send a Hindi voice note: *"Mujhe kal seed drill chahiye, 12 bigha, soybean ke liye"* ("I need a seed drill tomorrow, 12 bigha, for soybean").
-   - On the laptop, open **Inbox → All** to see the incoming message and the request summary with machine, location, date and time. The full transcript is in **Chats**.
+   - On the laptop, open **Inbox → All** and expand the farmer’s phone number. The review panel opens the latest request with machine, location, date, time, the summary and the voice transcript. Use **Open Chat** to see the full conversation.
    - **Bigha to acres** uses the Indore factor (0.625), so 12 bigha is 7.5 acres, saved once.
-   - The booking happens automatically, and Phone B receives the **Hindi confirmation** with operator, time and estimated cost.
+   - With a recognised service-area village and the field size, the booking happens automatically if capacity is available. Phone B receives the **Hindi confirmation** with operator, time, estimated cost and a booking link.
 2. **Fully booked day.** Send another request for a busy day. The farmer gets **numbered slot options**, replies `2`, and is booked. Say: "No typing skill needed."
 3. **First-time farmer.** From the unregistered number, send "tractor chahiye" ("I need a tractor"). The system asks for name, village, field and machine in **one** Hindi message.
 4. **Missed call.** Inbox → **Simulate missed call**. A callback task appears, and the farmer gets the Hindi message "we will call you back".

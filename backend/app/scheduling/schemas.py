@@ -13,6 +13,18 @@ QUOTE = {"service_code": "seed_drill", "season": "rabi-2026", "tariff_id": ID_GE
          "deposit_paise": 0, "tax_rate_pct": 0.0, "tax_note": "No GST applicable", "computed_at": TS}
 
 
+class PublicBookingOut(Schema):
+    model_config = ex({"ref": "BK-5001", "state": "confirmed", "service_code": "seed_drill",
+                       "village": example_of(VillageRef), "job_start": TS, "job_end": TS2, "estimated_paise": 675000})
+    ref: str = F("Booking reference.")
+    state: BookingState = F("Current booking status.")
+    service_code: ServiceCode = F("Booked service.")
+    village: VillageRef | None = O("Village of the job site.")
+    job_start: datetime | None = O("Scheduled start.")
+    job_end: datetime | None = O("Estimated finish.")
+    estimated_paise: int | None = O("Price estimate in paise when the booking was made.")
+
+
 class QuoteOut(Schema):
     model_config = ex(QUOTE)
     service_code: ServiceCode = F("Service quoted.")

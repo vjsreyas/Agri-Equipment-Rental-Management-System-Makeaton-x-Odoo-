@@ -4,7 +4,7 @@ TEMPLATES: dict[T, str] = {
     T.ack: "आपका अनुरोध मिल गया ({ref})। अभी बुकिंग पक्की नहीं है, हमारी टीम जल्द पुष्टि करेगी।",
     T.missed_call: "आपकी कॉल मिली। हम जल्द ही आपको वापस कॉल करेंगे। या अपनी ज़रूरत का वॉइस नोट भेजें।",
     T.clarify: "आपके अनुरोध ({ref}) के लिए कृपया बताएं: {question}",
-    T.confirmed: "बुकिंग पक्की ({ref}): {service}, {date}, {time_window}। ऑपरेटर: {operator}। अनुमानित खर्च: ₹{amount}। रद्द करने के लिए 1 भेजें।",
+    T.confirmed: "बुकिंग पक्की ({ref}): {service}, {date}, {time_window}। ऑपरेटर: {operator}। अनुमानित खर्च: ₹{amount}। रद्द करने के लिए 1 भेजें। बुकिंग देखें: {link}",
     T.waitlisted: "आपका अनुरोध ({ref}) कतार में है। मशीन खाली होते ही हम आपको सूचित करेंगे।",
     T.queue_position: "आप कतार में {position}वें स्थान पर हैं ({ref})।",
     T.operator_on_way: "ऑपरेटर {operator} रास्ते में हैं ({ref})। फ़ोन: {phone}",
@@ -44,7 +44,7 @@ TEMPLATES_EN: dict[T, str] = {
     T.ack: "We received your request ({ref}). It is not confirmed yet, our team will confirm soon.",
     T.missed_call: "We got your call. We will call you back soon. Or send a voice note with what you need.",
     T.clarify: "For your request ({ref}) please tell us: {question}",
-    T.confirmed: "Booking confirmed ({ref}): {service}, {date}, {time_window}. Operator: {operator}. Estimated cost: Rs {amount}. Send 1 to cancel.",
+    T.confirmed: "Booking confirmed ({ref}): {service}, {date}, {time_window}. Operator: {operator}. Estimated cost: Rs {amount}. Send 1 to cancel. View booking: {link}",
     T.waitlisted: "Your request ({ref}) is in the queue. We will tell you as soon as a machine is free.",
     T.queue_position: "You are number {position} in the queue ({ref}).",
     T.operator_on_way: "Operator {operator} is on the way ({ref}). Phone: {phone}",
@@ -99,9 +99,9 @@ def inr(paise: int) -> str:
 
 
 MISSING_ASK = {
-    "hi": {"service_code": "कौन सी मशीन चाहिए (रोटावेटर, सीड ड्रिल, कंबाइन, स्ट्रॉ रीपर)", "village_id": "आपका गाँव",
+    "hi": {"service_code": "कौन सी मशीन चाहिए (रोटावेटर, सीड ड्रिल, कंबाइन, स्ट्रॉ रीपर)", "village_id": "हमारे सेवा क्षेत्र में आपके खेत का सही गाँव",
            "acres": "खेत कितना बड़ा है (बीघा या एकड़)", "preferred_from": "मशीन किस दिन चाहिए"},
-    "en": {"service_code": "which machine you need (rotavator, seed drill, combine, straw reaper)", "village_id": "your village",
+    "en": {"service_code": "which machine you need (rotavator, seed drill, combine, straw reaper)", "village_id": "the exact village of your field within our service area",
            "acres": "how big the field is (bigha or acres)", "preferred_from": "which day you need it"},
 }
 

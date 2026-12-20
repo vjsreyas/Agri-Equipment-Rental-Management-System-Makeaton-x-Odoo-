@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Copy, MessageSquare, Search, Mic, Pencil, PhoneCall, PhoneMissed, Check, X } from 'lucide-react';
+import { ChevronDown, Copy, MessageSquare, Search, Mic, Pencil, PhoneCall, PhoneMissed, Check, X } from 'lucide-react';
 import { api, ApiError, type S } from '../../api/client';
 import { useApi, useApiMutation } from '../../api/hooks';
 import { ServiceName, useEnums, useServices } from '../../api/shared';
@@ -12,6 +12,7 @@ import { Input, Label, QueryState, Select, Textarea, useToast } from '../../comp
 import { SlotPicker } from './SlotPicker';
 
 type Item = S<'InboxItem'>;
+type PhoneGroup = { phone: string | null; items: Item[] };
 type Tab = 'all' | 'needs_review' | 'ready' | 'urgent' | 'callbacks';
 const INV = ['/api/v1/inbox', '/api/v1/requests', '/api/v1/today', '/api/v1/callbacks'];
 
@@ -30,6 +31,7 @@ export function InboxScreen() {
   const selRequest = sp.get('request');
   const selCallback = sp.get('callback');
   const selEvent = sp.get('event');
+  const phone = sp.get('phone');
   const [simOpen, setSimOpen] = useState(false);
   const [qRaw, setQRaw] = useState('');
   const [q, setQ] = useState('');
@@ -50,9 +52,21 @@ export function InboxScreen() {
     enabled: tab !== 'callbacks',
     refetchInterval: 12_000,
   });
-  const callbacks = useApi('/api/v1/callbacks', { query: { open_only: true, limit: 100 } }, { enabled: tab === 'callbacks' || !!selCallback });
+  const callbacks = useApi('/api/v1/callbacks', { query: { open_only: true, limit: 100 } }, { enabled: tab === 'callbacks' || !!selCallback || !!phone });
 
   const items: Item[] = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const groups = new Map<string, PhoneGroup>();
+  for (const item of items) {
+    const key = item.phone?.replace(/[^0-9]/g, '') || item.id;
+    const group = groups.get(key);
+    if (group) group.items.push(item);
+    else groups.set(key, { phone: item.phone ?? null, items: [item] });
+  }
+  const selectedGroup = phone ? groups.get(phone.replace(/[^0-9]/g, '')) : undefined;
+  const selectedActivity = selectedGroup?.items.find((item) => item.kind === 'request') ?? selectedGroup?.items[0];
+  const activeRequest = selRequest ?? (!selCallback && !selEvent && selectedActivity?.kind === 'request' ? selectedActivity.id : null);
+  const activeCallback = selCallback ?? (!selRequest && !selEvent && selectedActivity?.kind === 'callback' ? selectedActivity.id : null);
+  const activeEvent = selEvent ?? (!activeRequest && !activeCallback ? selectedActivity?.id : null);
   const select = (it: { kind: string; id: string }) => {
     const n = new URLSearchParams(sp);
     n.delete('request'); n.delete('callback'); n.delete('event');
@@ -60,16 +74,20 @@ export function InboxScreen() {
     setSp(n, { replace: true });
   };
   const setTab = (k: Tab) => setSp(k === 'all' ? {} : { tab: k }, { replace: true });
+  const openPhone = (number: string | null) => {
+    const params = new URLSearchParams(sp);
+    params.delete('request'); params.delete('callback'); params.delete('event');
+    if (number) params.set('phone', number);
+    else params.delete('phone');
+    setSp(params, { replace: true });
+  };
 
   useEffect(() => {
     if (selEvent) {
       const processed = items.find((item) => item.event_id === selEvent && (item.kind === 'request' || item.kind === 'callback'));
       if (processed) select(processed);
-    } else if (!selRequest && !selCallback && tab !== 'callbacks') {
-      const [first] = items;
-      if (first) select(first);
     }
-  }, [list.data, selRequest, selCallback, selEvent, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [list.data, selEvent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tabs: [Tab, string][] = [
     ['all', t('inbox.tab.all')],
@@ -128,18 +146,46 @@ export function InboxScreen() {
           <QueryState q={list}>
             <div className="text-[11.5px] text-[#718077] mt-3 mb-2">{t('inbox.newest')}</div>
             <div className="space-y-2.5 flex-1 min-h-0 overflow-y-auto overflow-x-hidden -mx-1 px-1 pb-1" data-testid="inbox-list">
-              {items.map((it) => (
-                <ListButton
-                  key={`${it.kind}-${it.id}`}
-                  active={(it.kind === 'request' ? selRequest : it.kind === 'callback' ? selCallback : selEvent) === it.id}
-                  onClick={() => select(it)}
-                  icon={SOURCE_ICON[it.source] ?? DEFAULT_ICON}
-                  title={it.service_code ? <ServiceName code={it.service_code} /> : e('source', it.source)}
-                  line2={it.village_name ?? '—'}
-                  line3={fmt.dateTime(it.received_at)}
-                  chatPhone={it.phone}
-                />
-              ))}
+              {[...groups].map(([key, group]) => {
+                const [latest] = group.items;
+                const number = group.phone;
+                if (!number) return <ListButton
+                  key={key}
+                  active={(latest.kind === 'request' ? selRequest : latest.kind === 'callback' ? selCallback : selEvent) === latest.id}
+                  onClick={() => select(latest)}
+                  icon={SOURCE_ICON[latest.source] ?? DEFAULT_ICON}
+                  title={latest.service_code ? <ServiceName code={latest.service_code} /> : e('source', latest.source)}
+                  line2={latest.village_name ?? '—'}
+                  line3={fmt.dateTime(latest.received_at)}
+                />;
+                const active = selectedGroup === group;
+                const farmerName = group.items.find((item) => item.farmer_name && item.farmer_name !== number)?.farmer_name;
+                return (
+                  <div key={key}>
+                  <button type="button" aria-expanded={active} aria-controls={active ? 'inbox-phone-activity' : undefined}
+                    onClick={() => openPhone(active ? null : number)}
+                    className={`w-full flex items-center gap-2.5 rounded-xl border p-3 text-left transition-colors cursor-pointer ${active ? 'border-[#163F2E]/50 bg-[#F0F7F2]' : 'border-[#E2E7E1] bg-white hover:border-[#CBD4CA]'}`}>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ECFDF3] text-[#15803D]"><MessageSquare className="w-4 h-4" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-semibold text-[#141E19]">{number}</span>
+                      {farmerName && <span className="block truncate text-[11.5px] text-[#4E5D55]">{farmerName}</span>}
+                      <span className="block text-[11.5px] text-[#718077]">{fmt.dateTime(latest.received_at)}</span>
+                    </span>
+                    <ChevronDown className={`h-4 w-4 shrink-0 text-[#718077] transition-transform ${active ? 'rotate-180' : ''}`} />
+                  </button>
+                  {active && <div id="inbox-phone-activity" className="ml-4 mt-1 space-y-1 border-l border-[#D6E9DC] pl-2">
+                    {group.items.map((item) => {
+                      const chosen = (item.kind === 'request' ? activeRequest : item.kind === 'callback' ? activeCallback : activeEvent) === item.id;
+                      return <button key={item.id} type="button" aria-pressed={chosen} onClick={() => select(item)}
+                        className={`w-full rounded-md px-2 py-1.5 text-left text-[12px] cursor-pointer ${chosen ? 'bg-[#F0F7F2] text-[#163F2E]' : 'text-[#4E5D55] hover:bg-[#FAFBF9]'}`}>
+                        <span className="block truncate font-medium">{item.service_code ? <ServiceName code={item.service_code} /> : e('source', item.source)}</span>
+                        <time dateTime={item.received_at}>{fmt.dateTime(item.received_at)}</time>
+                      </button>;
+                    })}
+                  </div>}
+                  </div>
+                );
+              })}
               {list.data && items.length === 0 && <div className="py-6 text-center text-[12.5px] text-[#718077]">{t('common.none')}</div>}
               {list.hasNextPage && (
                 <Button size="sm" className="w-full" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{t('common.more')}</Button>
@@ -149,12 +195,12 @@ export function InboxScreen() {
         )}
       </section>
 
-      {selCallback ? (
-        <CallbackPanel cb={callbacks.data?.items.find((c) => c.id === selCallback)} />
-      ) : selEvent ? (
-        <UnhandledPanel item={items.find((i) => i.id === selEvent)} />
-      ) : selRequest ? (
-        <RequestPanels id={selRequest} />
+      {activeCallback ? (
+        <CallbackPanel cb={callbacks.data?.items.find((c) => c.id === activeCallback)} />
+      ) : activeRequest ? (
+        <RequestPanels id={activeRequest} />
+      ) : activeEvent ? (
+        <UnhandledPanel item={items.find((i) => i.id === activeEvent)} />
       ) : (
         <section className="xl:col-span-9 bg-white border border-[#E2E7E1] rounded-xl p-10 text-center text-[13px] text-[#718077]">{t('inbox.select')}</section>
       )}
@@ -164,18 +210,12 @@ export function InboxScreen() {
   );
 }
 
-function ListButton({ active, onClick, icon, title, line2, line3, chatPhone }: {
-  chatPhone?: string | null;
+function ListButton({ active, onClick, icon, title, line2, line3 }: {
   active: boolean; onClick: () => void; icon: { icon: React.ComponentType<{ className?: string }>; cls: string };
   title: React.ReactNode; line2: React.ReactNode; line3: React.ReactNode;
 }) {
   const Icon = icon.icon;
   return (
-    <div className="relative">
-    {chatPhone && (
-      <a href={`/chats?phone=${encodeURIComponent(chatPhone)}`} title="WhatsApp"
-        className="absolute top-2.5 right-2.5 z-10 p-1.5 rounded-md text-[#166534] hover:bg-[#DCFCE7]"><MessageSquare className="w-4 h-4" /></a>
-    )}
     <button
       type="button"
       onClick={onClick}
@@ -184,14 +224,13 @@ function ListButton({ active, onClick, icon, title, line2, line3, chatPhone }: {
       <div className="flex items-start gap-2.5">
         <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${icon.cls}`}><Icon className="w-4 h-4" /></span>
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold text-[#141E19] truncate pr-7">{title}</div>
+          <div className="text-[13px] font-semibold text-[#141E19] truncate">{title}</div>
           <div className="text-[11.5px] text-[#4E5D55] mt-0.5 truncate">{line2}</div>
           <div className="text-[11.5px] text-[#718077] mt-0.5 truncate">{line3}</div>
 
         </div>
       </div>
     </button>
-    </div>
   );
 }
 
@@ -218,6 +257,7 @@ function RequestDetail({ r, onShowSlots }: { r: S<'RequestOut'>; onShowSlots?: (
   const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState<null | 'reject' | 'merge' | 'ask'>(null);
   const patch = useApiMutation('patch', '/api/v1/requests/{request_id}', INV);
+  const media = useApi('/api/v1/media/url', { query: { key: r.media_key ?? '' } }, { enabled: !!r.media_key, staleTime: 240_000 });
   const booking = useApi('/api/v1/bookings/{booking_id}', { path: { booking_id: r.booking_id ?? '' } }, { enabled: !!r.booking_id }).data;
   const machine = booking?.resources.filter((resource) => resource.kind !== 'operator').map((resource) => resource.name).join(' + ');
   const village = booking?.village ?? r.village ?? r.farmer?.village;
@@ -232,8 +272,12 @@ function RequestDetail({ r, onShowSlots }: { r: S<'RequestOut'>; onShowSlots?: (
     <>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[17px] font-semibold text-[#141E19]">{t('inbox.request', { v: r.ref })}</h2>
-        <StatusTag label={e('request_state', r.state)} tone={r.state === 'ready' ? 'emerald' : r.state === 'needs_review' ? 'amber' : 'slate'} />
+        <div className="flex flex-wrap items-center gap-3">
+          {(r.farmer?.phone ?? r.phone) && <Link to={`/chats?phone=${encodeURIComponent(r.farmer?.phone ?? r.phone ?? '')}`} className="text-sm font-medium text-[#166534] hover:underline">{t('chats.open')}</Link>}
+          <StatusTag label={e('request_state', r.state)} tone={r.state === 'ready' ? 'emerald' : r.state === 'needs_review' ? 'amber' : 'slate'} />
+        </div>
       </div>
+      <div className="text-[12px] text-[#718077]">{e('source', r.source)} · {fmt.dateTime(r.received_at)}</div>
 
       {editing ? (
         <EditForm r={r} onClose={() => setEditing(false)} />
@@ -245,6 +289,21 @@ function RequestDetail({ r, onShowSlots }: { r: S<'RequestOut'>; onShowSlots?: (
           <div><dt className="text-[#718077]">{t('inbox.time')}</dt><dd className="font-semibold">{booking?.job_start ? fmt.time(booking.job_start) : (requestedTime ?? '—')}</dd></div>
         </dl>
       )}
+
+      {r.missing_fields.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          <StatusTag wrap tone="amber" label={`${t('inbox.missing')}: ${r.missing_fields.map((field) => e('field', field)).join(', ')}`} />
+        </div>
+      )}
+      {r.notes && <section className="rounded-xl border border-[#D6E9DC] bg-[#F0F7F2] p-4">
+        <h3 className="text-[13px] font-semibold text-[#17452C]">{t('inbox.notes')}</h3>
+        <p className="mt-1 whitespace-pre-wrap text-sm">{r.notes}</p>
+      </section>}
+      {(r.media_key || r.transcript) && <section className="space-y-2 rounded-xl border border-[#E2E7E1] p-4">
+        <h3 className="flex items-center gap-2 text-[13px] font-semibold"><Mic className="h-4 w-4 text-[#166534]" />{t('inbox.transcript')}</h3>
+        {media.data?.url && <audio controls preload="none" src={media.data.url} className="h-10 w-full max-w-md" />}
+        {r.transcript && <p className="whitespace-pre-wrap text-sm leading-relaxed">{r.transcript}</p>}
+      </section>}
 
       {open && !editing && (
         <div className="flex flex-wrap items-center gap-2">
@@ -409,6 +468,9 @@ function ActionDialog({ r, kind, onClose }: { r: S<'RequestOut'>; kind: null | '
 function UnhandledPanel({ item }: { item: Item | undefined }) {
   const { t, e } = useI18n();
   const fmt = useFmt();
+  const phone = item?.phone ?? '';
+  const thread = useApi('/api/v1/chats/{phone}', { path: { phone } }, { enabled: !!phone });
+  const message = thread.data?.items.find((entry) => entry.id === item?.event_id);
   if (!item) return <section className="xl:col-span-9 bg-white border border-[#E2E7E1] rounded-xl p-10 text-center text-[13px] text-[#718077]">{t('inbox.select')}</section>;
   return (
     <section className="xl:col-span-9 bg-white border border-[#E2E7E1] rounded-xl p-5 space-y-4 max-w-2xl">
@@ -420,6 +482,8 @@ function UnhandledPanel({ item }: { item: Item | undefined }) {
         <dt className="text-[#718077]">{t('inbox.location')}</dt><dd className="col-span-2">{item.village_name ?? '—'}</dd>
         <dt className="text-[#718077]">{t('queue.received')}</dt><dd className="col-span-2">{fmt.date(item.received_at)} · {fmt.time(item.received_at)}</dd>
       </dl>
+      {message?.media_url && <audio controls preload="none" src={message.media_url} className="h-10 w-full max-w-md" />}
+      {(message?.transcript || message?.text) && <p className="whitespace-pre-wrap text-sm">{message.transcript || message.text}</p>}
     </section>
   );
 }

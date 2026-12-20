@@ -54,5 +54,7 @@ Rule: add, never rename/remove a published field. Breaking changes are logged he
 - SSE clients using a query parameter must now pass a short-lived `ticket` from `/auth/stream-ticket`. Bearer header authentication remains available.
 - `GET /inbox` accepts search `q` and `order=newest|oldest` (default `newest`).
 - `GET /inbox?include_activity=true` includes converted requests and standalone WhatsApp activity (`kind: "message"`).
+- `GET /chats/{phone}` returns a `next_cursor` for older messages. Each page retains its oldest-first order. `ChatMessage.request_id` links an inbound message to its request when one exists.
+- Confirmed WhatsApp bookings include a signed booking link. `GET /p/booking/{token}` returns the service, village, scheduled time, status and estimated price.
 - `GET /invoices` returns invoice numbers in descending numeric order.
 - `PublicBillOut.invoices` provides per-invoice totals, balances and UPI payloads. `PublicBillLine.invoice_number` identifies the invoice that owns each line.
