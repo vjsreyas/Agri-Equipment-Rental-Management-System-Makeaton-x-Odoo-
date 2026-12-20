@@ -297,24 +297,29 @@ function gps(): Promise<S<'GeoPoint'> | undefined> {
   });
 }
 
+// Temporarily off: operators are not asked for photos. Flip to true to bring meter/field/farmer/breakdown photos back.
+const PHOTOS = false;
+const UPLOADABLE = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
 async function compress(f: File): Promise<File> {
   try {
     if (!f.type.startsWith('image/')) return f;
     const bmp = await createImageBitmap(f);
     const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    if (k === 1 && f.size < 600_000) { bmp.close(); return f; }
+    if (k === 1 && f.size < 600_000 && UPLOADABLE.has(f.type)) { bmp.close(); return f; }
     const c = document.createElement('canvas');
     c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
     bmp.close();
     const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.8));
-    if (!blob || blob.size >= f.size) return f;
+    if (!blob || (blob.size >= f.size && UPLOADABLE.has(f.type))) return f;
     return new File([blob], (f.name.replace(/\.[^.]+$/, '') || 'photo') + '.jpg', { type: 'image/jpeg' });
   } catch { return f; }
 }
 
 function PhotoInput({ onFile, label }: { onFile: (f: File | null) => void; label: string }) {
   const { t } = useI18n();
+  const toast = useToast();
   const [url, setUrl] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
@@ -326,6 +331,7 @@ function PhotoInput({ onFile, label }: { onFile: (f: File | null) => void; label
         e.target.value = '';
         if (!f) return;
         const c = await compress(f);
+        if (!UPLOADABLE.has(c.type) || c.size > 5_000_000) { toast.error(new Error(t('op.v2.badPhoto'))); return; }
         setUrl(URL.createObjectURL(c)); onFile(c);
       }} />
       {url && <img src={url} alt="" className="w-full h-48 object-cover rounded-2xl border border-[#E5E7EB] op-in" />}
@@ -374,7 +380,15 @@ function JobFlow({ jobs, drafts, loaded, after }: { jobs: Job[]; drafts: StoredD
       await queue({ kind: 'event', job_id: job.id, event: { type, at: new Date().toISOString(), ...(g ? { gps: g } : {}), ...extra } as Ev }, photo, 'event', purpose);
     } finally { setBusy(false); }
   };
-  const online = async <T,>(fn: () => Promise<T>) => { buzz(); setBusy(true); try { await fn(); after(); } catch (err) { toast.error(err); } finally { setBusy(false); } };
+  const online = async <T,>(fn: () => Promise<T>) => {
+    buzz(); setBusy(true);
+    try {
+      await syncNow();
+      const left = (await listDrafts()).filter((d) => d.draft.job_id === job.id);
+      if (left.length) { toast.error(new Error(left.find((d) => d.error)?.error ?? t('op.v2.syncFirst'))); return; }
+      await fn(); after();
+    } catch (err) { toast.error(err); } finally { setBusy(false); }
+  };
 
   const act = (label: string, onClick: () => void, disabled = false, cls = PRIMARY) => (
     <button type="button" className={cls} disabled={busy || disabled} onClick={onClick}>{busy ? t('op.v2.saving') : label}</button>
@@ -388,22 +402,22 @@ function JobFlow({ jobs, drafts, loaded, after }: { jobs: Job[]; drafts: StoredD
     case 'meter_start': case 'meter_end':
       body = (<div className="space-y-5">
         <Big label={t('op.meter')}><input inputMode="decimal" className={`${INPUT} text-[28px] font-semibold`} value={val} onChange={(ev) => setVal(ev.target.value)} /></Big>
-        <PhotoInput key={photoKey} label={t('op.meterPhoto')} onFile={setFile} />
+        {PHOTOS && <PhotoInput key={photoKey} label={t('op.meterPhoto')} onFile={setFile} />}
       </div>);
-      action = act(stepLabel, () => event(step, { meter_value: val }, file), !val || !file); break;
+      action = act(stepLabel, () => event(step, { meter_value: val }, file), !val || (PHOTOS && !file)); break;
     case 'area':
       body = (<div className="space-y-5">
         <div className="grid grid-cols-2 gap-3">
           <Big label={t('farmers.area')}><input inputMode="decimal" className={`${INPUT} text-[28px] font-semibold`} value={val} onChange={(ev) => setVal(ev.target.value)} /></Big>
           <Big label={t('farmers.unit')}><Select className="min-h-[56px] text-[18px]" value={unit} onChange={(ev) => setUnit(ev.target.value)}><option value="" />{(enums.data?.land_units ?? []).map((u) => <option key={u} value={u}>{e('land_unit', u)}</option>)}</Select></Big>
         </div>
-        <PhotoInput key={photoKey} label={t('op.fieldPhoto')} onFile={setFile} />
+        {PHOTOS && <PhotoInput key={photoKey} label={t('op.fieldPhoto')} onFile={setFile} />}
       </div>);
-      action = act(stepLabel, () => event('area', { area_value: val, area_unit: unit as S<'LandUnit'> }, file, 'field_photo'), !val || !unit || !file); break;
+      action = act(stepLabel, () => event('area', { area_value: val, area_unit: unit as S<'LandUnit'> }, file, 'field_photo'), !val || !unit || (PHOTOS && !file)); break;
     case 'send_otp': case 'confirm':
       body = (<div className="space-y-5">
-        <div className="grid grid-cols-3 gap-2">
-          {(['otp', 'photo', 'refuse'] as const).map((m) => <button key={m} type="button" className={`min-h-12 rounded-xl text-[15px] font-medium cursor-pointer border ${mode === m ? 'bg-[#17452C] text-white border-[#17452C]' : 'bg-white text-[#111827] border-[#E5E7EB]'}`} onClick={() => setMode(m)}>{t(`op.mode.${m}` as DictKey)}</button>)}
+        <div className={`grid ${PHOTOS ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
+          {(PHOTOS ? ['otp', 'photo', 'refuse'] as const : ['otp', 'refuse'] as const).map((m) => <button key={m} type="button" className={`min-h-12 rounded-xl text-[15px] font-medium cursor-pointer border ${mode === m ? 'bg-[#17452C] text-white border-[#17452C]' : 'bg-white text-[#111827] border-[#E5E7EB]'}`} onClick={() => setMode(m)}>{t(`op.mode.${m}` as DictKey)}</button>)}
         </div>
         {mode === 'otp' && (<>
           <button type="button" className={SECONDARY} disabled={busy} onClick={() => online(async () => { await api.post('/api/v1/op/jobs/{job_id}/otp', { path: { job_id: job.id } }); setOtpSent(true); toast.push(t('op.otpSent')); })}>{t('op.sendOtp')}</button>
@@ -455,7 +469,7 @@ function JobFlow({ jobs, drafts, loaded, after }: { jobs: Job[]; drafts: StoredD
         {panel === 'breakdown' && (
           <div className={`${CARD} space-y-4 op-in`}>
             <Textarea className="min-h-28 text-[17px]" placeholder={t('b.reason')} value={reason} onChange={(ev) => setReason(ev.target.value)} />
-            <PhotoInput key={photoKey} label={t('jobs.photo')} onFile={setFile} />
+            {PHOTOS && <PhotoInput key={photoKey} label={t('jobs.photo')} onFile={setFile} />}
             <button type="button" className={DANGER} disabled={busy || !reason} onClick={async () => {
               buzz();
               const g = await gps();

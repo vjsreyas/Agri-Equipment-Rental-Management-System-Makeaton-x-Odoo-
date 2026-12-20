@@ -58,9 +58,15 @@ export async function syncNow(): Promise<{ applied: number; rejected: number }> 
     const all = (await listDrafts()).filter((d) => !d.error);
     for (const d of all) {
       if (d.blob && d.blobField) {
-        const key = await uploadMedia(d.blob, d.blobPurpose ?? 'meter_photo');
-        const part = d.draft[d.blobField] as Record<string, unknown>;
-        part[d.blobField === 'event' ? 'media_key' : 'photo_media_key'] = key;
+        try {
+          const key = await uploadMedia(d.blob, d.blobPurpose ?? 'meter_photo');
+          const part = d.draft[d.blobField] as Record<string, unknown>;
+          part[d.blobField === 'event' ? 'media_key' : 'photo_media_key'] = key;
+        } catch (err) {
+          // A photo the server will never accept (wrong type, too big) must not block every later step forever:
+          // send the step without it. Network errors still stop here and retry on the next sync.
+          if (!(err instanceof ApiError) || err.status < 400 || err.status >= 500) throw err;
+        }
         delete d.blob;
         await putDraft(d);
       }
