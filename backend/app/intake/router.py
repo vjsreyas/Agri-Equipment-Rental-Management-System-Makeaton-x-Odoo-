@@ -7,7 +7,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Header, Query, Request as HttpRequest
 from fastapi.responses import PlainTextResponse
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.common import OkOut
@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.enums import ErrorCode, InboundSource, RequestState, ServiceCode, SseChannel as CH
 from app.core.errors import AppError, not_found
-from app.core.pagination import paginate
+from app.core.pagination import decode, encode, paginate
 from app.core.schema import Page, example_of
 from app.core.timeutil import utcnow
 from app.core.security import STAFF, require
@@ -64,23 +64,41 @@ async def chats(q: str | None = None, limit: int = Query(100, le=300), db: Async
 
 
 @router.get("/chats/{phone}", response_model=Page(ChatMessage), summary="One WhatsApp thread, oldest first, voice notes with transcript")
-async def chat_thread(phone: str, limit: int = Query(300, le=500), db: AsyncSession = Depends(get_db), _=Depends(STAFF_DEP)):
+async def chat_thread(phone: str, limit: int = Query(300, ge=1, le=500),
+                      cursor: str | None = Query(None, description="Use next_cursor to load older messages."),
+                      db: AsyncSession = Depends(get_db), _=Depends(STAFF_DEP)):
     from app.core import storage
     from app.notify.models import OutboxMessage
-    evs = (await db.execute(select(InboundEvent).where(InboundEvent.phone == phone).order_by(InboundEvent.received_at.desc())
-                            .limit(limit))).scalars().all()
-    reqs = {r.event_id: r for r in (await db.execute(select(Request).where(Request.event_id.in_([e.id for e in evs])))).scalars()} if evs else {}
-    outs = (await db.execute(select(OutboxMessage).where(OutboxMessage.to_phone == phone).order_by(OutboxMessage.created_at.desc())
-                             .limit(limit))).scalars().all()
+    outbound_at = func.coalesce(OutboxMessage.sent_at, OutboxMessage.created_at)
+    incoming = select(InboundEvent).where(InboundEvent.phone == phone)
+    outgoing = select(OutboxMessage).where(OutboxMessage.to_phone == phone)
+    if cursor:
+        try:
+            at, message_id = decode(cursor)
+            before = tuple_(datetime.fromisoformat(at), uuid.UUID(message_id))
+        except (ValueError, TypeError) as exc:
+            raise AppError(ErrorCode.VALIDATION_FAILED, "Invalid cursor; restart from the first page.") from exc
+        incoming = incoming.where(tuple_(InboundEvent.received_at, InboundEvent.id) < before)
+        outgoing = outgoing.where(tuple_(outbound_at, OutboxMessage.id) < before)
+    evs = (await db.execute(incoming.order_by(InboundEvent.received_at.desc(), InboundEvent.id.desc())
+                            .limit(limit + 1))).scalars().all()
+    reqs = {r.event_id: r for r in (await db.execute(select(Request).where(
+        Request.event_id.in_([e.id for e in evs]), Request.parent_request_id.is_(None),
+    ))).scalars()} if evs else {}
+    outs = (await db.execute(outgoing.order_by(outbound_at.desc(), OutboxMessage.id.desc())
+                             .limit(limit + 1))).scalars().all()
     items = [{"id": e.id, "direction": "in", "kind": e.source.value, "at": e.received_at,
               "text": (e.payload.get("text") or {}).get("body") if isinstance(e.payload, dict) else None,
               "transcript": e.transcript or (reqs[e.id].transcript if e.id in reqs and e.source == InboundSource.whatsapp_voice else None),
               "media_url": storage.get_url(e.media_key, 60) if e.media_key else None,
-              "request_ref": reqs[e.id].ref if e.id in reqs else None, "state": e.status.value} for e in evs]
+              "request_ref": reqs[e.id].ref if e.id in reqs else None,
+              "request_id": reqs[e.id].id if e.id in reqs else None, "state": e.status.value} for e in evs]
     items += [{"id": o.id, "direction": "out", "kind": o.template.value, "at": o.sent_at or o.created_at, "text": o.body,
                "transcript": None, "media_url": None, "request_ref": None, "state": o.state.value} for o in outs]
-    items.sort(key=lambda x: x["at"])
-    return {"items": items[-limit:], "next_cursor": None}
+    items.sort(key=lambda x: (x["at"], x["id"]))
+    page = items[-limit:]
+    next_cursor = encode(page[0]["at"].isoformat(), page[0]["id"]) if len(items) > limit else None
+    return {"items": page, "next_cursor": next_cursor}
 
 
 @router.delete("/chats", response_model=OkOut, summary="Owner only: delete all chats plus every farmer, request, booking, job, bill and payment")

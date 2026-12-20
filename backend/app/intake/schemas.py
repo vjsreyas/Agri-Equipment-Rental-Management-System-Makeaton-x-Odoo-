@@ -244,4 +244,5 @@ class ChatMessage(Schema):
     transcript: str | None = O("Speech-to-text transcript for voice notes.")
     media_url: str | None = O("Short-lived playback URL for voice notes.")
     request_ref: str | None = O("Request created from this message.")
+    request_id: UUID | None = O("ID of the request created from this message.")
     state: str = F("Inbound processing status or outbox delivery state.")

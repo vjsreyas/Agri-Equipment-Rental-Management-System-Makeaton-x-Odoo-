@@ -1,9 +1,10 @@
 'WhatsApp-only flows: onboarding, automatic booking, slot choice, no double booking, chats, cash choice.'
+import json
 from datetime import timedelta
 
 from sqlalchemy import text
 
-from app.ai.fake import FakeWhatsApp
+from app.ai.fake import FakeExtractor, FakeWhatsApp
 from app.core.enums import ReservationKind as RK
 from app.core.timeutil import ist_at, ist_today
 from app.farmers.models import Farmer
@@ -60,12 +61,43 @@ async def test_whatsapp_request_auto_confirmed_when_free(owner_db, client):
     last = await say(client, A, "w1", voice="kal seed drill chahiye 12 bigha")
     assert "बुकिंग पक्की" in last
     assert (await db.execute(text("SELECT state FROM booking"))).scalar() == "confirmed"
+    link = last.split()[-1]
+    assert "/p/booking/" in link
+    path = "/api/v1/p/booking/" + link.rsplit("/", 1)[-1]
+    public = await client.get(path)
+    assert public.status_code == 200
+    assert public.json()["state"] == "confirmed" and public.json()["service_code"] == "seed_drill"
+    assert public.json()["job_start"] and public.json()["village"]["name"] == v.name
     headers = fx.auth(mgr)
     inbox = await client.get("/api/v1/inbox?include_activity=true", headers=headers)
     assert inbox.status_code == 200
     assert [(item["kind"], item["state"], item["village_name"]) for item in inbox.json()["items"]] == [
         ("request", "converted", v.name),
     ]
+
+
+async def test_whatsapp_recovers_after_unmatched_village_and_hindi_area_unit(owner_db, client, monkeypatch):
+    db = owner_db
+    await fx.village(db, lat=22.7533, lng=75.8937)
+    await fx.fleet(db, tractors=1, drills=1, operators=1)
+    await db.commit()
+    original = FakeExtractor.extract_raw
+
+    async def local_units(self, transcript, catalogue):
+        extracted = json.loads(await original(self, transcript, catalogue))
+        if extracted.get("area_unit", {}).get("value") == "acre":
+            extracted["area_unit"]["value"] = "एकड़"
+        return json.dumps(extracted)
+
+    monkeypatch.setattr(FakeExtractor, "extract_raw", local_units)
+    await say(client, A, "w1", body="Hello")
+    reply = await say(client, A, "w2", voice="Village: Unlisted, kal seed drill chahiye 2 एकड़")
+    assert "सही गाँव" in reply and "खेत कितना बड़ा" not in reply
+    assert await count(db, "booking") == 0
+    assert (await db.execute(text("SELECT area_unit FROM request"))).scalar_one() == "acre"
+    reply = await say(client, A, "w3", body="Village: Rampur")
+    assert "बुकिंग पक्की" in reply and "/p/booking/" in reply
+    assert await count(db, "booking") == 1
 
 
 async def test_inbox_activity_shows_pending_and_onboarding_messages(owner_db, client):
@@ -124,6 +156,20 @@ async def test_chats_show_voice_transcript_and_replies(owner_db, client):
     msgs = (await client.get(f"/api/v1/chats/%2B{A}", headers=h)).json()["items"]
     voice = next(m for m in msgs if m["kind"] == "whatsapp_voice")
     assert voice["direction"] == "in" and voice["transcript"] == "kal seed drill chahiye 12 bigha" and voice["request_ref"]
+    request = await client.get(f"/api/v1/requests/{voice['request_id']}", headers=h)
+    assert request.status_code == 200 and request.json()["ref"] == voice["request_ref"]
+    params = {"limit": 1}
+    paged_ids = []
+    for _ in msgs:
+        response = await client.get(f"/api/v1/chats/%2B{A}", headers=h, params=params)
+        assert response.status_code == 200
+        page = response.json()
+        [message] = page["items"]
+        paged_ids.append(message["id"])
+        if page["next_cursor"]:
+            params["cursor"] = page["next_cursor"]
+    assert paged_ids == [message["id"] for message in reversed(msgs)]
+    assert page["next_cursor"] is None
     assert any(m["direction"] == "out" for m in msgs)
 
 
@@ -161,3 +207,18 @@ async def test_reply_1_cancels_confirmed_booking_and_books_straw_offer(owner_db,
         assert await conversation.handle(s, ev, "1", "fake") is True
         await s.commit()
     assert (await db.execute(select(Booking.state).where(Booking.ref == b["ref"]))).scalar_one() == BookingState.cancelled
+
+
+async def test_whatsapp_books_after_unknown_village_then_bare_village_reply(owner_db, client):
+    db = owner_db
+    await fx.village(db, lat=22.7533, lng=75.8937)
+    await fx.fleet(db, tractors=1, drills=1, operators=1)
+    await db.commit()
+    await say(client, A, "w1", body="Hi")
+    reply = await say(client, A, "w2", voice="Village: Rameshwaram, kal seed drill chahiye 2 acre")
+    assert "सही गाँव" in reply and await count(db, "booking") == 0
+    reply = await say(client, A, "w3", voice="Village: Elsewhere")
+    assert "सही गाँव" in reply and await count(db, "booking") == 0
+    reply = await say(client, A, "w4", body="Rampur")
+    assert "बुकिंग पक्की" in reply
+    assert await count(db, "booking") == 1

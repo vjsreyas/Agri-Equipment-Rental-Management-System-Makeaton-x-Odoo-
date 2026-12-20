@@ -24,6 +24,11 @@ from app.notify.service import queue_message
 
 CONF_THRESHOLD = settings.confidence_threshold
 REQUIRED = ("farmer_id", "service_code", "village_id", "acres", "preferred_from")
+EXTRACTED_LAND_UNITS = {
+    "एकड़": "acre", "एकड़": "acre", "acres": "acre",
+    "बीघा": "bigha", "bighas": "bigha",
+    "हेक्टेयर": "hectare", "hectares": "hectare",
+}
 
 log = logging.getLogger(__name__)
 
@@ -52,14 +57,14 @@ async def find_or_create_farmer(db, phone: str, name: str | None, village_id) ->
     return f
 
 
-async def _match_village(db, text_: str):
-    from app.farmers.models import Village
+async def _match_village(db, text_: str, inside: bool = False):
+    'inside=True only accepts a village name found within a longer message, never the reverse.'
     t = text_.strip().lower()
     if not t:
         return None
     for v in (await db.execute(select(Village))).scalars():
         names = [n.lower() for n in (v.name, v.name_hi) if n]
-        if any(n == t or n in t or t in n for n in names):
+        if any(n in t or (not inside and t in n) for n in names):
             return v
     return None
 
@@ -320,7 +325,8 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
     if ex.area_unit.value is not None:
         score("area_unit", ex.area_unit)
         try:
-            unit = LandUnit(str(ex.area_unit.value).lower())
+            raw_unit = str(ex.area_unit.value).strip().casefold()
+            unit = LandUnit(EXTRACTED_LAND_UNITS.get(raw_unit, raw_unit))
         except ValueError:
             invalid.append("area_unit")
     area = None
@@ -349,8 +355,10 @@ async def draft_request(db, ev: InboundEvent, transcript: str, stt_name: str) ->
     village, village_id, field_id = None, farmer.village_id, None
     if ex.farmer_name.value and farmer.name == farmer.phone:
         farmer.name = re.sub(r"\s+", " ", str(ex.farmer_name.value)).strip(" .,!")[:60] or farmer.name
-    if ex.location.value and village_id is None:
-        village = await _match_village(db, str(ex.location.value))
+    if village_id is None:
+        # The model may return a spelling we do not know ("रामेश्वरम") or no location for a bare "रामपुर" reply:
+        # fall back to spotting a known village name anywhere in what the farmer said.
+        village = (await _match_village(db, str(ex.location.value)) if ex.location.value else None) or await _match_village(db, transcript, inside=True)
         village_id = village and village.id
         if village:
             farmer.village_id = village.id

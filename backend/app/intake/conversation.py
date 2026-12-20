@@ -72,19 +72,14 @@ async def ask_missing(db, r: Request) -> bool:
     from app.config import service as cfg
     from app.notify.templates import MISSING_ASK
     asks = [k for k in ("service_code", "village_id", "acres", "preferred_from") if k in (r.missing_fields or [])]
-    said_place = ((r.extracted or {}).get("fields", {}).get("location") or {}).get("value")
-    if said_place:
-        asks = [k for k in asks if k != "village_id"]
+    if "village_id" in asks and r.area_value is not None and r.area_unit is not None:
+        asks = [k for k in asks if k != "acres"]
     if not asks:
         return False
     lang = (await cfg.get_all(db)).get("farmer_language", "hi")
     items = ", ".join(f"{i}) {MISSING_ASK[lang][k]}" for i, k in enumerate(asks, 1))
-    from app.ai import compose_followup
-    from app.notify.templates import render
-    fallback = render(TemplateKey.ask_missing, {"ref": r.ref, "items": items}, lang)
-    body = await compose_followup(r.ref, r.transcript or "", [MISSING_ASK["en"][k] for k in asks], lang, fallback)
-    await queue_message(db, r.phone, TemplateKey.ask_missing, {"ref": r.ref, "items": items}, r.farmer_id, body=body,
-                        dedupe_key=f"ask_missing:{r.id}:{'-'.join(asks)}")
+    await queue_message(db, r.phone, TemplateKey.ask_missing, {"ref": r.ref, "items": items}, r.farmer_id,
+                        dedupe_key=f"ask_missing:{r.id}:{'-'.join(asks)}:{len((r.extracted or {}).get('followups', []))}")
     return True
 
 
