@@ -222,3 +222,23 @@ async def test_whatsapp_books_after_unknown_village_then_bare_village_reply(owne
     reply = await say(client, A, "w4", body="Rampur")
     assert "बुकिंग पक्की" in reply
     assert await count(db, "booking") == 1
+
+
+async def test_whatsapp_booking_through_operator_otp_to_completed(owner_db, client):
+    'Full happy path: farmer voice note -> auto booking -> operator app steps -> farmer OTP -> job verified.'
+    from tests import ops
+    db = owner_db
+    w = await ops.world(db)
+    await farmer(db, A, w.village)
+    await db.commit()
+    assert "बुकिंग पक्की" in await say(client, A, "w1", voice="kal rotavator chahiye 5 acre")
+    job_id, op_id = (await db.execute(text("SELECT id, operator_id FROM job"))).one()
+    opu = next(u for u in w.ops if u.resource_id == op_id)
+    mine = (await client.get("/api/v1/op/jobs", headers=fx.auth(opu))).json()["items"]
+    assert [j["id"] for j in mine] == [str(job_id)]
+    await ops.work(client, opu, job_id)
+    bad = await client.post(f"/api/v1/op/jobs/{job_id}/confirm", headers=fx.auth(opu), json={"method": "otp", "otp": "0000"})
+    assert bad.status_code >= 400
+    done = await ops.verify(client, db, opu, job_id)
+    assert done["state"] == "verified"
+    assert (await db.execute(text("SELECT state FROM job"))).scalar_one() == "verified"
