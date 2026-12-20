@@ -57,16 +57,45 @@ async def find_or_create_farmer(db, phone: str, name: str | None, village_id) ->
     return f
 
 
+_SOUNDS = (("ड़", "र"), ("ढ़", "र"), ("ड", "र"), ("़", ""), ("ं", ""), ("ँ", ""), ("ph", "f"), ("w", "v"),
+           ("z", "j"), ("ee", "i"), ("oo", "u"), ("aa", "a"), ("d", "r"), ("h", ""))
+
+
+def _sound_key(s: str) -> str:
+    'Spelling-tolerant key: farmers write Bhagora/Bhagoda/Bhagodaa, भगोरा/भगोड़ा interchangeably.'
+    s = re.sub(r"[^\w\u0900-\u097f]+", "", s.lower())
+    for a, b in _SOUNDS:
+        s = s.replace(a, b)
+    return re.sub(r"(.)\1+", r"\1", s).rstrip("a")
+
+
 async def _match_village(db, text_: str, inside: bool = False):
     'inside=True only accepts a village name found within a longer message, never the reverse.'
     t = text_.strip().lower()
     if not t:
         return None
-    for v in (await db.execute(select(Village))).scalars():
+    villages = (await db.execute(select(Village))).scalars().all()
+    for v in villages:
         names = [n.lower() for n in (v.name, v.name_hi) if n]
         if any(n in t or (not inside and t in n) for n in names):
             return v
-    return None
+    # Fuzzy pass: compare sound keys word by word, so "bhagoda" finds Bhagora.
+    words = [_sound_key(w) for w in re.findall(r"[\w\u0900-\u097f]+", t)]
+    words = [w for w in words if len(w) >= 3]
+    if not inside:
+        words.append(_sound_key(t))
+    from difflib import SequenceMatcher
+    best, best_score = None, 0.0
+    for v in villages:
+        for n in (v.name, v.name_hi):
+            if not n:
+                continue
+            k = _sound_key(n)
+            for w in words:
+                s = 1.0 if w == k else SequenceMatcher(None, w, k).ratio()
+                if s > best_score:
+                    best, best_score = v, s
+    return best if best_score >= 0.85 else None
 
 
 async def create_manual(db, actor, body) -> Request:
