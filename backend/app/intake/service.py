@@ -58,7 +58,7 @@ async def find_or_create_farmer(db, phone: str, name: str | None, village_id) ->
 
 
 _DEVA = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमरलवशषसळं",
-                 "kkggnccjjnttddnttddnpfbbmrlvsssln"))  # य/ह skipped like Latin y/h
+                 "kkggnccjjnttddnttddnpfbbmrlvsssln")) | dict(zip("\u0958\u0959\u095a\u095b\u095c\u095d\u095e", "kkgjddf"))  # precomposed nukta letters; य/ह skipped like y/h
 # Speech-to-text and farmers blur voiced/unvoiced and d/r ("bhagoda", "pagoda", "भागोड़ों" all mean Bhagora),
 # so compare consonant skeletons with those pairs folded together.
 _FOLD = str.maketrans("pbdrkgcjfvwzqx", "bbrrggjjfvvjgk")
