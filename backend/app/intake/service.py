@@ -34,7 +34,9 @@ log = logging.getLogger(__name__)
 
 
 def missing(r: Request) -> list[str]:
-    return [k for k in REQUIRED if getattr(r, k) is None]
+    # acres is derived from area + unit + the village's district; if the farmer gave a size, only the village is missing.
+    given = r.area_value is not None and r.area_unit is not None
+    return [k for k in REQUIRED if getattr(r, k) is None and not (k == "acres" and given)]
 
 
 async def recompute_area(db, r: Request) -> None:
